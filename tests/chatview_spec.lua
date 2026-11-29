@@ -624,7 +624,12 @@ T.it("a repaint leaves an unchanged reply box in place (getwininfo stays right u
 end)
 
 -- Neovim sends every wincmd direction from a float to the previous window and
--- never moves into one; the view routes both, for any key that runs wincmd.
+-- never moves into one; the view routes both, for any typed key that runs wincmd.
+local function typed_move(d)
+  vim.api.nvim_feedkeys(vim.keycode("<C-w>" .. d), "xt", false)
+  vim.wait(20) -- the redirect into the box runs after the key's command
+end
+
 T.it("window moves: wincmd from the box leaves the view, wincmd into the view lands in the box", function()
   with_chat(nil, function()
     local cur = vim.api.nvim_get_current_win
@@ -637,15 +642,15 @@ T.it("window moves: wincmd from the box leaves the view, wincmd into the view la
     local h = api.open_chat({ backend = "talk", id = "s1", win = win })
     local box = box_win(h)
     T.eq(cur(), box, "open")
-    vim.cmd("wincmd h")
+    typed_move("h")
     T.eq(cur(), plan, "box, wincmd h")
-    vim.cmd("wincmd l")
+    typed_move("l")
     T.eq(cur(), box, "plan, wincmd l")
     key("<Tab>")
     T.eq(cur(), win, "box, Tab")
-    vim.cmd("wincmd h")
+    typed_move("h")
     T.eq(cur(), plan, "history, wincmd h")
-    vim.cmd("wincmd l")
+    typed_move("l")
     T.eq(cur(), box, "plan, wincmd l (left from the history)")
     key("<S-Tab>")
     T.eq(cur(), win, "box, S-Tab")
@@ -654,19 +659,69 @@ T.it("window moves: wincmd from the box leaves the view, wincmd into the view la
     key("<Tab>")
     key("<Tab>")
     T.eq(cur(), box, "history, Tab")
-    vim.cmd("wincmd h")
+    typed_move("h")
     T.eq(cur(), plan, "box entered by Tab, wincmd h")
     h.focus("history")
     T.eq(cur(), win, "focus('history') from outside stays in the history")
     -- a window below the view: the same by j and k
-    vim.cmd("wincmd l")
     vim.cmd("belowright split")
     local below = cur()
     vim.api.nvim_win_set_buf(below, vim.api.nvim_create_buf(false, true))
-    vim.cmd("wincmd k")
+    vim.wait(20)
+    typed_move("k")
     T.eq(cur(), box, "below, wincmd k")
-    vim.cmd("wincmd j")
+    typed_move("j")
     T.eq(cur(), below, "box, wincmd j")
+  end)
+end)
+
+-- A plugin that makes the history window current means that window: only a
+-- typed move is sent on to the box (Reviewer 9: :terminal opened in the box).
+T.it("a plugin setting the history window keeps it: its wincmd, its split and its :terminal", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local plan = cur()
+    vim.cmd("rightbelow vsplit")
+    local win = cur()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    local box = box_win(h)
+    local got = {}
+    local function try(name, fn)
+      vim.api.nvim_set_current_win(plan)
+      vim.wait(20)
+      local ok, err = pcall(fn)
+      vim.wait(20)
+      got[name] = ok and cur() or ("error: " .. tostring(err))
+    end
+    try("wincmd l", function()
+      vim.cmd("wincmd l")
+    end)
+    local split
+    try("split", function()
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("split")
+      split = cur()
+    end)
+    -- the split is a new split window of the history (its buffer), not of the box
+    got.split = split
+        and {
+          float = vim.api.nvim_win_get_config(split).relative ~= "",
+          history = vim.api.nvim_win_get_buf(split) == h.bufs().history,
+        }
+      or got.split
+    local want = { ["wincmd l"] = win, split = { float = false, history = true }, terminal = win }
+    if split and split ~= box and split ~= win and vim.api.nvim_win_is_valid(split) then
+      vim.api.nvim_win_close(split, true)
+    end
+    try("terminal", function()
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("terminal true")
+    end)
+    local tbuf = vim.api.nvim_win_get_buf(got.terminal == win and win or cur())
+    T.eq(got, want, "where each plugin action ended up (history " .. win .. ", box " .. box .. ")")
+    T.eq(vim.bo[vim.api.nvim_win_get_buf(win)].buftype, "terminal", "the terminal is not in the history window")
+    T.ok(not h.valid(), "the view did not close when its window took the terminal")
+    pcall(vim.cmd, "bwipe! " .. tbuf)
   end)
 end)
 

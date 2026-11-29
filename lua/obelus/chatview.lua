@@ -324,7 +324,24 @@ local function note_outside(v, w)
   end
 end
 
-local by_mouse = false -- the last key was a mouse key (vim.on_key, set on the first open)
+-- vim.on_key, set on the first open: the last key was a mouse key; a typed key
+-- is being run (cleared on the next event-loop turn, after its command)
+local by_mouse, typing = false, false
+
+-- `win` is where a wincmd direction from `from` goes (as winnr("l") etc. there)
+local function beside(from, win)
+  if not win_ok(from) or is_float(from) then
+    return false
+  end
+  return vim.api.nvim_win_call(from, function()
+    for _, d in ipairs({ "h", "j", "k", "l" }) do
+      if vim.fn.win_getid(vim.fn.winnr(d)) == win then
+        return true
+      end
+    end
+    return false
+  end)
+end
 
 local function focus(v, where)
   if not live(v) then
@@ -784,8 +801,14 @@ function M.open(id, opts)
         end
       end,
     })
-    vim.on_key(function(key)
+    vim.on_key(function(key, typed)
       by_mouse = key:byte(1) == 0x80 and vim.fn.keytrans(key):find("Mouse", 1, true) ~= nil
+      if typed ~= nil and typed ~= "" and not typing then
+        typing = true
+        vim.schedule(function()
+          typing = false
+        end)
+      end
     end, vim.api.nvim_create_namespace("obelus_chatview_mouse"))
   end
   local win = opts.win
@@ -849,24 +872,37 @@ function M.open(id, opts)
         finish(v, "window", false)
       end,
     })
-    -- entered from outside the view (a wincmd direction, any key): on to the
-    -- box; a mouse click and focus("history") (Tab) stay in the history
+    -- entered by a typed key from the window beside the view (a wincmd
+    -- direction, whatever key runs it): on to the box once that key's command
+    -- is done. A mouse click, focus("history") (Tab) and a plugin setting the
+    -- window stay in the history; so does a key's command that then uses the
+    -- history window (:terminal, a split, another buffer)
     vim.api.nvim_create_autocmd("WinEnter", {
       group = v.group,
       buffer = buf,
-      nested = true, -- the box's own WinEnter runs too
       callback = function()
-        if vim.api.nvim_get_current_win() ~= v.win or not live(v) then
+        local win = v.win
+        if vim.api.nvim_get_current_win() ~= win or not live(v) then
           return
         end
         local from = vim.fn.win_getid(vim.fn.winnr("#"))
-        if from == v.iwin or from == v.win then
+        if from == v.iwin or from == win then
           return
         end
         note_outside(v, from)
-        if not (v.to_history or by_mouse) and win_ok(v.iwin) then
-          focus(v, "input")
+        if v.to_history or by_mouse or not typing or not win_ok(v.iwin) or not beside(from, win) then
+          return
         end
+        vim.schedule(function()
+          local still = live(v) and v.win == win and vim.api.nvim_get_current_win() == win
+          if still and win_ok(v.iwin) and vim.api.nvim_get_mode().mode == "n" then
+            focus(v, "input")
+            -- the screen cursor into the box now: a cursor plugin reading it
+            -- before the next redraw would add the box's offset to the
+            -- history's cursor (smear-cursor: far right). :redraw leaves it.
+            pcall(vim.api.nvim__redraw, { cursor = true, flush = true })
+          end
+        end)
       end,
     })
   end
