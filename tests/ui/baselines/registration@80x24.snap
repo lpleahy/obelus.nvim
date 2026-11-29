@@ -1,5 +1,5 @@
 # obelus ui snapshot: registration @ 80x24
-## diff vs before obelus loaded: user commands (39)
+## diff vs before obelus loaded: user commands (40)
 + ObelusAsk  nargs="?" range="." count=nil bang=false bar=false complete=nil def="obelus: ask a question about the line/selection (read-only)" run=<lua <REPO>/lua/obelus/init.lua#9e38fb00d860>
 + ObelusAskClear  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: clear every ask thread" run=<lua <REPO>/lua/obelus/init.lua#a217119f4113>
 + ObelusBandStyle  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: toggle thread display style (inline band | hover popup)" run=<lua <REPO>/lua/obelus/init.lua#428ba25ac1f3>
@@ -39,7 +39,8 @@
 + ObelusTagThread  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: open the active tag's meta/batch thread (get-or-create)" run=<lua <REPO>/lua/obelus/init.lua#77f900f80332>
 + ObelusToggle  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>" def="obelus: toggle annotations" run=<lua <REPO>/lua/obelus/init.lua#5da9ed13a7fc>
 + ObelusToggleResolved  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: show/hide resolved comments" run=<lua <REPO>/lua/obelus/init.lua#742372334beb>
-## diff vs before obelus loaded: keymaps (40)
++ ObelusTransparent  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>" def="obelus: toggle the plain look (render.transparent; this session only)" run=<lua <REPO>/lua/obelus/init.lua#c155eb3a0365>
+## diff vs before obelus loaded: keymaps (41)
 + global n <M-d>  desc="obelus: thread down half-page" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#1d8fa4a3ce45>
 + global n <M-u>  desc="obelus: thread up half-page" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#6e0b763e9a0a>
 + global n \o?  desc="obelus: toggle keybind hints" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#152ef1cb3bf1>
@@ -52,6 +53,7 @@
 + global n \oI  desc="obelus: clear every ask thread" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/review.lua#ae46a27907c2>
 + global n \oJ  desc="obelus: scroll thread down" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#0944dbaca248>
 + global n \oK  desc="obelus: scroll thread up" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#e5941c96d693>
++ global n \oO  desc="obelus: toggle plain look (transparent)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#b091d51a420c>
 + global n \oR  desc="obelus: toggle resolved at cursor" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#ce4d12f14a64>
 + global n \oS  desc="obelus: force a new batch (even if one is open)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#7b31ff47dd28>
 + global n \oT  desc="obelus: toggle (global)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#3041dafd8725>
@@ -210,7 +212,7 @@
 + obelus_panel_conn  
 + obelus_preview_conn  
 + obelus_progress  
-## full after setup: user commands (43)
+## full after setup: user commands (44)
 EditQuery  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>" def="Edit treesitter query"
 Inspect  nargs="0" range=nil count=nil bang=true bar=false complete=nil def="Inspect highlights and extmarks at the cursor"
 InspectTree  nargs="?" range="0" count="0" bang=false bar=false complete=nil def="Inspect treesitter language tree for buffer"
@@ -253,8 +255,9 @@ ObelusTagMode  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>
 ObelusTagThread  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: open the active tag's meta/batch thread (get-or-create)" run=<lua <REPO>/lua/obelus/init.lua#77f900f80332>
 ObelusToggle  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>" def="obelus: toggle annotations" run=<lua <REPO>/lua/obelus/init.lua#5da9ed13a7fc>
 ObelusToggleResolved  nargs="0" range=nil count=nil bang=false bar=false complete=nil def="obelus: show/hide resolved comments" run=<lua <REPO>/lua/obelus/init.lua#742372334beb>
+ObelusTransparent  nargs="?" range=nil count=nil bang=false bar=false complete="<fn>" def="obelus: toggle the plain look (render.transparent; this session only)" run=<lua <REPO>/lua/obelus/init.lua#c155eb3a0365>
 Open  nargs="1" range=nil count=nil bang=false bar=false complete="file" def="Open file with system default handler. See :help vim.ui.open()"
-## full after setup: keymaps (127)
+## full after setup: keymaps (128)
 global i <C-S>  desc="vim.lsp.buf.signature_help()" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua vim/_core/defaults#nosrc>
 global i <C-U>  desc=":help i_CTRL-U-default" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs="<C-G>u<C-U>"
 global i <C-W>  desc=":help i_CTRL-W-default" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs="<C-G>u<C-W>"
@@ -293,6 +296,7 @@ global n \oG  desc="obelus: toggle sticky tagging mode" silent=0 noremap=1 nowai
 global n \oI  desc="obelus: clear every ask thread" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/review.lua#ae46a27907c2>
 global n \oJ  desc="obelus: scroll thread down" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#0944dbaca248>
 global n \oK  desc="obelus: scroll thread up" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#e5941c96d693>
+global n \oO  desc="obelus: toggle plain look (transparent)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#b091d51a420c>
 global n \oR  desc="obelus: toggle resolved at cursor" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#ce4d12f14a64>
 global n \oS  desc="obelus: force a new batch (even if one is open)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#7b31ff47dd28>
 global n \oT  desc="obelus: toggle (global)" silent=0 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/init.lua#3041dafd8725>

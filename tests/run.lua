@@ -66,6 +66,7 @@ for _, spec in ipairs({
   "markview",
   "render_markdown",
   "margin_layout",
+  "plain_look",
 }) do
   local ok, err = pcall(require, spec .. "_spec")
   if not ok then

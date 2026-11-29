@@ -38,6 +38,7 @@
 :ObelusTagThread	obelus.txt	/*:ObelusTagThread*
 :ObelusToggle	obelus.txt	/*:ObelusToggle*
 :ObelusToggleResolved	obelus.txt	/*:ObelusToggleResolved*
+:ObelusTransparent	obelus.txt	/*:ObelusTransparent*
 obelus	obelus.txt	/*obelus*
 obelus-api	obelus.txt	/*obelus-api*
 obelus-api-approve	obelus.txt	/*obelus-api-approve*
@@ -140,6 +141,7 @@ obelus.resolve()	obelus.txt	/*obelus.resolve()*
 obelus.respond()	obelus.txt	/*obelus.respond()*
 obelus.set_mode()	obelus.txt	/*obelus.set_mode()*
 obelus.set_renderer()	obelus.txt	/*obelus.set_renderer()*
+obelus.set_transparent()	obelus.txt	/*obelus.set_transparent()*
 obelus.setup()	obelus.txt	/*obelus.setup()*
 obelus.submit()	obelus.txt	/*obelus.submit()*
 obelus.submit_all()	obelus.txt	/*obelus.submit_all()*

@@ -367,6 +367,17 @@ local function transparent()
   return (require("obelus.config").options.render or {}).transparent == true
 end
 
+-- the remembered winhighlight bases (state._winhl_base / _pwinhl_base): a float's
+-- and a split's. Only the plain look maps Normal to the NONE-bg thread text.
+local function float_winhl_base()
+  local base = transparent() and "Normal:ObelusThreadText,NormalFloat:ObelusThreadText," or ""
+  return base .. "FloatBorder:ObelusBorder,EndOfBuffer:NormalFloat"
+end
+
+local function split_winhl_base()
+  return transparent() and "Normal:ObelusThreadText" or ""
+end
+
 -- keybind-hint visibility (off by default; see config.render.hints). Delegates to
 -- render.lua's M.hints_shown(), which resolves the config.ui.hints session toggle
 -- over options.render.hints — the single switch every hint footer reads.
@@ -1580,6 +1591,25 @@ function M.refresh()
   fill()
 end
 
+---A live plain-look flip (:ObelusTransparent): rebuild the open chat's and the
+---hover preview's winhighlight from the new base (it was fixed when the window
+---opened), then repaint both.
+function M.retint()
+  if state.win and vim.api.nvim_win_is_valid(state.win) then
+    local float = vim.api.nvim_win_get_config(state.win).relative ~= ""
+    state._winhl_base = float and float_winhl_base() or split_winhl_base()
+    vim.wo[state.win].winhighlight = chat_winhl(state._winhl_base)
+    state._winhl_mode = render_mode()
+    fill()
+  end
+  if state.preview_win and vim.api.nvim_win_is_valid(state.preview_win) then
+    state._pwinhl_base = float_winhl_base()
+    vim.wo[state.preview_win].winhighlight = chat_winhl(state._pwinhl_base)
+    state._pwinhl_mode = render_mode()
+    M.refresh_preview(true)
+  end
+end
+
 -- Structured, READ-ONLY introspection of the live chat + reply-box geometry — the
 -- numbers the seating/over-scroll behaviours are defined by. Specs assert on this
 -- instead of reverse-engineering windows.
@@ -2540,8 +2570,7 @@ function M.open(as_float)
     -- The base is REMEMBERED (state._winhl_base): chat_winhl embeds the ACTIVE
     -- renderer's twin remap, so a live :ObelusRenderer switch must rebuild the same
     -- expression later — see reconcile_renderer's winhl reapply.
-    local fbase = transparent() and "Normal:ObelusThreadText,NormalFloat:ObelusThreadText," or ""
-    state._winhl_base = fbase .. "FloatBorder:ObelusBorder,EndOfBuffer:NormalFloat"
+    state._winhl_base = float_winhl_base()
     vim.wo[state.win].winhighlight = chat_winhl(state._winhl_base)
     vim.wo[state.win].winblend = require("obelus.config").options.render.winblend or 0
   else
@@ -2553,7 +2582,7 @@ function M.open(as_float)
     vim.wo[state.win].winbar = " ◆ obelus review "
     -- neutral split base so the tinted bubbles stand out (markview boxes harmonized);
     -- remembered for the live-switch reapply, same as the float branch above
-    state._winhl_base = transparent() and "Normal:ObelusThreadText" or ""
+    state._winhl_base = split_winhl_base()
     vim.wo[state.win].winhighlight = chat_winhl(state._winhl_base)
   end
   state._winhl_mode = render_mode() -- the renderer chat_winhl just embedded (see reconcile)
@@ -3107,8 +3136,7 @@ function M.preview(id)
     wcfg.noautocmd = nil
     -- base remembered for the live-switch winhl reapply, like the modal's (see
     -- fill_preview's rebuild + reconcile_renderer's rationale comment)
-    local pbase = transparent() and "Normal:ObelusThreadText,NormalFloat:ObelusThreadText," or ""
-    state._pwinhl_base = pbase .. "FloatBorder:ObelusBorder,EndOfBuffer:NormalFloat"
+    state._pwinhl_base = float_winhl_base()
     state._pwinhl_mode = render_mode()
     vim.wo[state.preview_win].winhighlight = chat_winhl(state._pwinhl_base)
     vim.wo[state.preview_win].winblend = require("obelus.config").options.render.winblend or 0

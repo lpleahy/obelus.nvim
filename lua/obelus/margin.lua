@@ -950,6 +950,17 @@ local function setup_events()
   })
 end
 
+---A live plain-look flip (:ObelusTransparent): the pane's winhighlight was
+---fixed when it opened, so rebuild it for every open margin, then repaint.
+function M.retint()
+  for _, s in pairs(sessions) do
+    if api.nvim_win_is_valid(s.win) then
+      vim.wo[s.win].winhighlight = pane_winhl()
+    end
+  end
+  M.refresh()
+end
+
 local function safe(s)
   if api.nvim_buf_get_changedtick(s.buf) ~= s.tick or vim.bo[s.buf].modified then
     unsafe[s.buf] = true
