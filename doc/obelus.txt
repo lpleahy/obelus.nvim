@@ -625,7 +625,9 @@ keys.band_scroll                              *obelus-config-keys.band_scroll*
     `band_scroll = false` to disable both, or add `line_down`/`line_up`
     (e.g. `"<A-j>"`/`"<A-k>"`) for single-line scrolling, if those keys are
     free for you. `<prefix>J`/`<prefix>K` scroll the same way regardless of
-    this table.
+    this table. In a reply box (the review chat's and |obelus-api-chat|'s),
+    `down`/`up` scroll the conversation half a page, in normal and insert
+    mode, without leaving the box.
 
 keys.overrides                                  *obelus-config-keys.overrides*
     Default: `{}`
@@ -667,6 +669,14 @@ keys.chat                                            *obelus-config-keys.chat*
     close          `q`         Close (the popup/panel, or cancel the composer)
     close_esc      `<Esc>`     Same as `close`, via Escape
     wrap           `W`         Toggle wrap in the CHAT window (see |obelus-keymaps|)
+    pin            `<M-b>`     Back to the bottom of the conversation and
+                               keep it there while a reply streams, until
+                               you scroll again (|obelus-api-chat| only;
+                               the reply box, insert mode too, and the
+                               conversation). In the reply box it hides an
+                               insert-mode `<M-b>` of your own, such as
+                               readline-style word-back (vim-rsi): rebind
+                               it with `pin = "<lhs>"`, or set `pin = false`
     maximize       `Z`         Toggle the chat popup full-screen and back
                                (also works while HOVERING: bound on the source
                                buffer only while its preview is showing — the
@@ -795,6 +805,8 @@ local to those inputs, not `keys.prefix`-based) are configured as a group via
     close          `q`         Close (the popup/panel, or cancel the composer)
     close_esc      `<Esc>`     Same as `close`, via Escape
     wrap           `W`         Toggle wrap in the CHAT window (below)
+    pin            `<M-b>`     Back to the bottom, kept there while a reply
+                               streams (|obelus-api-chat| only)
     maximize       `Z`         Toggle the chat popup full-screen and back
 
 nvim cannot horizontally scroll a WRAPPED window. `W` (chat window only, not
@@ -1772,7 +1784,22 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     `send(text?)` (the draft, or `text`, as <CR> does) and `close()`.
     Sends go through `transport.send` exactly as a thread's, and turn
     events show as on a thread. |obelus-config-keys.chat| applies in the
-    reply box (<CR> sends from normal mode). After a failed turn its
+    reply box (<CR> sends from normal mode). A typed move into the view
+    from the window beside it (`:wincmd` h, j, k or l, whatever key runs
+    it) lands in the reply box. A mouse click, <Tab>, `focus("history")`
+    and a plugin that sets the history window (|nvim_set_current_win()|,
+    then :terminal or a split there, say) still reach the history. Moving
+    out of the reply box goes to the window outside the view you came
+    from: Neovim moves out of a floating window to the previous window, in
+    any direction. In the reply box,
+    |obelus-config-keys.band_scroll| (`<A-u>`/`<A-d>`) scrolls the
+    conversation half a page, in normal and insert mode. Scrolling up stops
+    following the bottom. `pin` (|obelus-config-keys.chat|, `<M-b>`, in the
+    box and in the conversation) goes back to the bottom and follows it
+    again, also while a reply streams. In the box, insert mode included, it
+    hides an insert-mode `<M-b>` of your own (readline-style word-back, as
+    in vim-rsi); rebind or disable it with `keys.chat.pin`. After a failed
+    turn its
     message is back in the box and shows in the history as a draft: <CR> or
     `send()` retries it under the same `turn_id`. A chat that opens with a
     stored unanswered message offers it in the box; sending it asks for its

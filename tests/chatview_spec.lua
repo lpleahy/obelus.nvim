@@ -556,3 +556,298 @@ T.it("Q2h: a draft saved mid-reply and emptied does not eclipse the turn that th
     T.eq(ctx.B.sends[2].req.turn_id, ctx.B.sends[1].req.turn_id)
   end)
 end)
+
+-- A cursor plugin (smear-cursor.nvim) re-reads the cursor on every vim.on_key
+-- and window event. A repaint while a reply streams (each progress tick) must
+-- give it none, with the cursor in the box (it is not the history's filetype).
+T.it("a streaming reply repaints with no keys and no window change; the history still follows the bottom", function()
+  with_chat(nil, function(ctx)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box = box_win(h)
+    T.eq(vim.api.nvim_get_current_win(), box)
+    h.set_draft("and for fibonacci?")
+    T.eq(h.send(), true)
+    local emit = ctx.B.sends[1].emit
+    emit({ type = "start" })
+    local seen = {}
+    local ns = vim.api.nvim_create_namespace("chatview_spec_on_key")
+    vim.on_key(function(k)
+      seen[#seen + 1] = vim.fn.keytrans(k)
+    end, ns)
+    local g = vim.api.nvim_create_augroup("chatview_spec_probe", { clear = true })
+    vim.api.nvim_create_autocmd({ "WinEnter", "WinLeave", "BufEnter", "BufLeave" }, {
+      group = g,
+      callback = function(a)
+        seen[#seen + 1] = a.event
+      end,
+    })
+    local cursor = vim.api.nvim_win_get_cursor(box)
+    local ok, err = pcall(function()
+      for i = 1, 40 do
+        emit({ type = "delta", text = "word" .. i .. " " })
+        require("obelus.chatview").refresh() -- the progress tick
+      end
+    end)
+    vim.on_key(nil, ns)
+    vim.api.nvim_del_augroup_by_id(g)
+    if not ok then
+      error(err, 0)
+    end
+    T.eq(seen, {}, "keys or window events during the repaints")
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.eq(vim.api.nvim_win_get_cursor(box), cursor)
+    local hist = h.win()
+    T.eq(vim.fn.getwininfo(hist)[1].botline, vim.api.nvim_buf_line_count(h.bufs().history), "not seated")
+    emit({ type = "done" })
+    T.contains(history(h), "word40")
+  end)
+end)
+
+T.it("a repaint leaves an unchanged reply box in place (getwininfo stays right until the next redraw)", function()
+  with_chat(nil, function(ctx)
+    vim.cmd("rightbelow vsplit") -- not at column 1: a re-placed box then reads one window offset too far right
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vim.api.nvim_get_current_win() })
+    local box = box_win(h)
+    h.set_draft("and for fibonacci?")
+    h.send()
+    ctx.B.sends[1].emit({ type = "start" })
+    require("obelus.chatview").refresh()
+    vim.cmd("redraw")
+    local pos = { vim.fn.getwininfo(box)[1].winrow, vim.fn.getwininfo(box)[1].wincol }
+    for _ = 1, 3 do
+      require("obelus.chatview").refresh()
+    end
+    T.eq({ vim.fn.getwininfo(box)[1].winrow, vim.fn.getwininfo(box)[1].wincol }, pos)
+    ctx.B.sends[1].emit({ type = "delta", text = "Two base cases." })
+    ctx.B.sends[1].emit({ type = "done" })
+  end)
+end)
+
+-- Neovim sends every wincmd direction from a float to the previous window and
+-- never moves into one; the view routes both, for any typed key that runs wincmd.
+local function typed_move(d)
+  vim.api.nvim_feedkeys(vim.keycode("<C-w>" .. d), "xt", false)
+  vim.wait(20) -- the redirect into the box runs after the key's command
+end
+
+T.it("window moves: wincmd from the box leaves the view, wincmd into the view lands in the box", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local function key(k)
+      vim.api.nvim_feedkeys(vim.keycode(k), "x", false)
+    end
+    local plan = cur()
+    vim.cmd("rightbelow vsplit")
+    local win = cur()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    local box = box_win(h)
+    T.eq(cur(), box, "open")
+    typed_move("h")
+    T.eq(cur(), plan, "box, wincmd h")
+    typed_move("l")
+    T.eq(cur(), box, "plan, wincmd l")
+    key("<Tab>")
+    T.eq(cur(), win, "box, Tab")
+    typed_move("h")
+    T.eq(cur(), plan, "history, wincmd h")
+    typed_move("l")
+    T.eq(cur(), box, "plan, wincmd l (left from the history)")
+    key("<S-Tab>")
+    T.eq(cur(), win, "box, S-Tab")
+    key("<S-Tab>")
+    T.eq(cur(), box, "history, S-Tab")
+    key("<Tab>")
+    key("<Tab>")
+    T.eq(cur(), box, "history, Tab")
+    typed_move("h")
+    T.eq(cur(), plan, "box entered by Tab, wincmd h")
+    h.focus("history")
+    T.eq(cur(), win, "focus('history') from outside stays in the history")
+    -- a window below the view: the same by j and k
+    vim.cmd("belowright split")
+    local below = cur()
+    vim.api.nvim_win_set_buf(below, vim.api.nvim_create_buf(false, true))
+    vim.wait(20)
+    typed_move("k")
+    T.eq(cur(), box, "below, wincmd k")
+    typed_move("j")
+    T.eq(cur(), below, "box, wincmd j")
+  end)
+end)
+
+-- A plugin that makes the history window current means that window: only a
+-- typed move is sent on to the box (Reviewer 9: :terminal opened in the box).
+T.it("a plugin setting the history window keeps it: its wincmd, its split and its :terminal", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local plan = cur()
+    vim.cmd("rightbelow vsplit")
+    local win = cur()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    local box = box_win(h)
+    local got = {}
+    local function try(name, fn)
+      vim.api.nvim_set_current_win(plan)
+      vim.wait(20)
+      local ok, err = pcall(fn)
+      vim.wait(20)
+      got[name] = ok and cur() or ("error: " .. tostring(err))
+    end
+    try("wincmd l", function()
+      vim.cmd("wincmd l")
+    end)
+    local split
+    try("split", function()
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("split")
+      split = cur()
+    end)
+    -- the split is a new split window of the history (its buffer), not of the box
+    got.split = split
+        and {
+          float = vim.api.nvim_win_get_config(split).relative ~= "",
+          history = vim.api.nvim_win_get_buf(split) == h.bufs().history,
+        }
+      or got.split
+    local want = { ["wincmd l"] = win, split = { float = false, history = true }, terminal = win }
+    if split and split ~= box and split ~= win and vim.api.nvim_win_is_valid(split) then
+      vim.api.nvim_win_close(split, true)
+    end
+    try("terminal", function()
+      vim.api.nvim_set_current_win(win)
+      vim.cmd("terminal true")
+    end)
+    local tbuf = vim.api.nvim_win_get_buf(got.terminal == win and win or cur())
+    T.eq(got, want, "where each plugin action ended up (history " .. win .. ", box " .. box .. ")")
+    T.eq(vim.bo[vim.api.nvim_win_get_buf(win)].buftype, "terminal", "the terminal is not in the history window")
+    T.ok(not h.valid(), "the view did not close when its window took the terminal")
+    pcall(vim.cmd, "bwipe! " .. tbuf)
+  end)
+end)
+
+-- Luodda's zen (a float of its own over a float chat view): it lowers the
+-- chat floats under it, closes, raises them again and focuses the history
+-- again, all from Lua (its smoke test, pair run with c3b84c7).
+T.it("a float view under a plugin's float: the plugin's focus and zindex changes stand", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local code = cur() -- the split the plugin's float covers
+    local fw = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+      relative = "editor",
+      row = 2,
+      col = 10,
+      width = 50,
+      height = 18,
+      zindex = 50,
+    })
+    local h = api.open_chat({ backend = "talk", id = "s1", win = fw, focus = "history" })
+    local box = box_win(h)
+    T.eq(cur(), fw)
+    local z0 = vim.api.nvim_win_get_config(box).zindex
+    local zen = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+      relative = "editor",
+      row = 1,
+      col = 2,
+      width = 40,
+      height = 8,
+      zindex = 40,
+    })
+    vim.api.nvim_win_set_config(box, { zindex = 1 }) -- under the plugin's float
+    require("obelus.chatview").refresh() -- a progress tick meanwhile
+    T.eq(vim.api.nvim_win_get_config(box).zindex, 1, "a repaint put the box back over the plugin's float")
+    vim.api.nvim_win_close(zen, true)
+    vim.api.nvim_set_current_win(code) -- where its float was opened from
+    vim.wait(20)
+    vim.api.nvim_win_set_config(box, { zindex = z0 })
+    vim.api.nvim_set_current_win(fw) -- back to the window it came from
+    vim.wait(20)
+    require("obelus.chatview").refresh()
+    T.eq({ cur(), vim.api.nvim_win_get_config(box).zindex }, { fw, z0 }, "history " .. fw .. ", box " .. box)
+  end)
+end)
+
+local function long_chat(ctx, n)
+  local turns = {}
+  for i = 1, n do
+    turns[#turns + 1] = { author = "you", text = "invented question " .. i, turn_id = "q" .. i }
+    turns[#turns + 1] = { author = "agent", text = "invented answer " .. i .. " with a few more words in it" }
+  end
+  ctx.B.chats["s1"].turns = turns
+end
+
+local function topline(win)
+  return vim.api.nvim_win_call(win, vim.fn.winsaveview).topline
+end
+
+local function key(k, flags)
+  vim.api.nvim_feedkeys(vim.keycode(k), flags or "x", false)
+end
+
+-- (C) keys.band_scroll (<A-u>/<A-d>) in the reply box, as in the review panel's box
+T.it("(C) band_scroll in the reply box scrolls the history half a page; the box keeps its cursor", function()
+  with_chat(nil, function(ctx)
+    long_chat(ctx, 30)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box, hist = box_win(h), h.win()
+    vim.api.nvim_buf_set_lines(h.bufs().input, 0, -1, false, { "half typed" })
+    vim.api.nvim_win_set_cursor(box, { 1, 4 })
+    local seated = topline(hist)
+    T.ok(seated > 1, "the history is not taller than the window")
+    local half = math.floor(vim.fn.getwininfo(hist)[1].height / 2)
+    key("<A-u>")
+    local up = topline(hist)
+    T.ok(up < seated and up >= seated - half, "normal <A-u>: " .. seated .. " -> " .. up)
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.eq(vim.api.nvim_win_get_cursor(box), { 1, 4 })
+    local in_insert
+    vim.keymap.set("i", "<F9>", function()
+      in_insert = { vim.api.nvim_get_mode().mode, vim.api.nvim_get_current_win(), topline(hist) }
+    end, { buffer = h.bufs().input })
+    key("a<A-u><F9><Esc>") -- insert mode: scrolled, still inserting in the box, no text typed
+    T.eq(in_insert, { "i", box, in_insert[3] })
+    T.ok(in_insert[3] < up, "insert <A-u> did not scroll")
+    T.eq(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false), { "half typed" })
+    key("a<A-d><A-d><A-d><A-d><Esc>")
+    T.eq(topline(hist), seated, "<A-d> back down stops at the seated bottom")
+    T.eq(vim.api.nvim_get_current_win(), box)
+  end)
+end)
+
+-- (D) keys.chat.pin (<M-b>): back to the bottom, kept there while a reply streams
+T.it("(D) pin from the box and the history: to the bottom, kept there through the next delta", function()
+  with_chat(nil, function(ctx)
+    long_chat(ctx, 30)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box, hist = box_win(h), h.win()
+    local hbuf = h.bufs().history
+    local function at_bottom()
+      return vim.fn.getwininfo(hist)[1].botline >= vim.api.nvim_buf_line_count(hbuf)
+    end
+    h.set_draft("and for fibonacci?")
+    h.send()
+    local emit = ctx.B.sends[1].emit
+    emit({ type = "start" })
+    key("<A-u><A-u>")
+    local up = topline(hist)
+    emit({ type = "delta", text = ("streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.eq(topline(hist), up, "scrolled up, a delta moved the view")
+    key("<M-b>")
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.ok(at_bottom(), "pin from the box: not at the bottom")
+    emit({ type = "delta", text = ("more streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.ok(at_bottom(), "the pin did not survive the next delta")
+    -- from the history
+    key("<A-u><A-u>")
+    key("<Tab>")
+    T.eq(vim.api.nvim_get_current_win(), hist)
+    key("<M-b>")
+    T.eq(vim.api.nvim_get_current_win(), hist)
+    T.ok(at_bottom(), "pin from the history: not at the bottom")
+    emit({ type = "delta", text = ("last streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.ok(at_bottom(), "the pin from the history did not survive the next delta")
+    emit({ type = "done" })
+  end)
+end)
