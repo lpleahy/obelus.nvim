@@ -42,7 +42,7 @@ rows are from the 41-baseline run; the `api_*` baselines add to some of them.
 | keymap-callback-swap-same-desc | `<prefix>?` callback calls `M.toggle_mode()` instead of `M.toggle_hints()`; description unchanged | caught: 1 (registration) |
 | command-callback-swap-same-desc | `:ObelusEdit` callback calls `M.delete()`; description unchanged | caught: 1 (registration) |
 | first-use-overwrites-default-Y | `quick_reply()` maps `Y` to `dd` the first time it runs | caught: 2 (both `compose_quick_reply_hints` sizes) |
-| chat-reply-box-statuscolumn | `chatview.lua`: the chat view's reply box gets a `"› "` statuscolumn (a prompt sign) | caught: 10 (every `api_chat_*` snapshot, `api_chat_reply_multiline` included; run 2026-11-28) |
+| chat-reply-box-statuscolumn | `chatview.lua`: the chat view's reply box gets a `"› "` statuscolumn (a prompt sign) | caught: 12 (every `api_chat_*` snapshot, `api_chat_reply_multiline` included; run 2026-11-28) |
 | api-cli-fallthrough (behaviour) | `transport/init.lua`: the `obelus.api` route in `submit()` is skipped | caught: 16 `[api]` specs |
 | api-cli-guard-removed (behaviour) | `transport/cli.lua`: the CLI transport's own eligibility refusal is removed | caught: 2 `[api]` specs (a spawn is attempted) |
 | api-eligibility-ignores-claims (behaviour) | `store.lua`: `agent_eligible` no longer consults the claimed schemes | caught: 7 `[api]` specs (restart, unloaded, @thread/briefing, claim_schemes, …) |
