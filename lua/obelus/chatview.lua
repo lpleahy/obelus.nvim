@@ -123,7 +123,9 @@ local function save_draft(v, text, keep)
   end
   if text ~= "" then
     store().set_pending_you(v.id, text)
-  elseif tail and tail.author == "you" and not tail.committed and not c.dispatching then
+  elseif tail and tail.author == "you" and not tail.committed then
+    -- (also mid-reply: stream_start puts the agent turn after the turn in flight
+    -- before it sets `dispatching`, so a trailing "you" draft then is a new one)
     table.remove(c.turns)
     if #c.turns == 0 then
       c.comment = "" -- set_pending_you wrote the only turn here; store.turns must not revive it
