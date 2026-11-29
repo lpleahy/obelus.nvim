@@ -375,13 +375,13 @@ T.it("a long error row wraps in the view, never cut at the window's width", func
     local h = api.open_chat({ backend = "talk", id = "s1", win = win })
     h.send("hello?")
     local msg = "you are signed out: run the sign-in command in a terminal, follow the link it prints, "
-      .. "then come back and send again (TAIL-MARKER)"
+      .. "then come back and send again: https://example.invalid/sign-in/a-path-wider-than-the-window (TAIL-MARKER)"
     ctx.B.sends[1].emit({ type = "error", message = msg })
     local lines = vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false)
     local joined = table.concat(vim.tbl_map(vim.trim, lines), " ")
     T.contains(joined, "error: " .. msg)
-    for _, l in ipairs(lines) do
-      T.ok(vim.fn.strdisplaywidth(l) <= 40, "a history row is wider than the window: " .. l)
+    for _, l in ipairs(lines) do -- only the one word wider than the window is left to the window's wrap
+      T.ok(l:find("https://", 1, true) or vim.fn.strdisplaywidth(l) <= 40, "a history row is wider than the window: " .. l)
     end
   end)
 end)
