@@ -725,6 +725,47 @@ T.it("a plugin setting the history window keeps it: its wincmd, its split and it
   end)
 end)
 
+-- Luodda's zen (a float of its own over a float chat view): it lowers the
+-- chat floats under it, closes, raises them again and focuses the history
+-- again, all from Lua (its smoke test, pair run with c3b84c7).
+T.it("a float view under a plugin's float: the plugin's focus and zindex changes stand", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local code = cur() -- the split the plugin's float covers
+    local fw = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+      relative = "editor",
+      row = 2,
+      col = 10,
+      width = 50,
+      height = 18,
+      zindex = 50,
+    })
+    local h = api.open_chat({ backend = "talk", id = "s1", win = fw, focus = "history" })
+    local box = box_win(h)
+    T.eq(cur(), fw)
+    local z0 = vim.api.nvim_win_get_config(box).zindex
+    local zen = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+      relative = "editor",
+      row = 1,
+      col = 2,
+      width = 40,
+      height = 8,
+      zindex = 40,
+    })
+    vim.api.nvim_win_set_config(box, { zindex = 1 }) -- under the plugin's float
+    require("obelus.chatview").refresh() -- a progress tick meanwhile
+    T.eq(vim.api.nvim_win_get_config(box).zindex, 1, "a repaint put the box back over the plugin's float")
+    vim.api.nvim_win_close(zen, true)
+    vim.api.nvim_set_current_win(code) -- where its float was opened from
+    vim.wait(20)
+    vim.api.nvim_win_set_config(box, { zindex = z0 })
+    vim.api.nvim_set_current_win(fw) -- back to the window it came from
+    vim.wait(20)
+    require("obelus.chatview").refresh()
+    T.eq({ cur(), vim.api.nvim_win_get_config(box).zindex }, { fw, z0 }, "history " .. fw .. ", box " .. box)
+  end)
+end)
+
 local function long_chat(ctx, n)
   local turns = {}
   for i = 1, n do
