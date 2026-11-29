@@ -79,8 +79,14 @@ local function box_text(v)
   return vim.trim(table.concat(vim.api.nvim_buf_get_lines(v.ibuf, 0, -1, false), "\n"))
 end
 
+-- the box's rows: its text's screen height (wrapped lines count), clamped
 local function input_rows(v)
-  local n = buf_ok(v.ibuf) and vim.api.nvim_buf_line_count(v.ibuf) or M.LOOK.box_rows.min
+  local n = M.LOOK.box_rows.min
+  if win_ok(v.iwin) then
+    n = vim.api.nvim_win_text_height(v.iwin, {}).all
+  elseif buf_ok(v.ibuf) then
+    n = vim.api.nvim_buf_line_count(v.ibuf)
+  end
   return math.max(M.LOOK.box_rows.min, math.min(n, M.LOOK.box_rows.max))
 end
 
@@ -134,16 +140,26 @@ local function footer(v)
   return #segs > 0 and { { " " .. table.concat(segs, " · ") .. " ", "ObelusThreadMeta" } } or nil
 end
 
--- the reply box: docked to the bottom of the view's window, over the reserved rows
+-- the reply box: over the reserved rows right after the history, never below
+-- the window's bottom. A relative=win float's row counts from the text area,
+-- under the winbar.
 local function box_cfg(v)
   local bar = (require("obelus.config").options.render or {}).bar or "▎"
   local B = "ObelusInputBorder"
   local left = { bar, "ObelusInputBar" }
+  local wi = vim.fn.getwininfo(v.win)[1] or {}
+  local br = box_rows(v)
+  local bottom = math.max(0, vim.api.nvim_win_get_height(v.win) - (wi.winbar or 0) - br)
+  local row = bottom
+  local sp = vim.fn.screenpos(v.win, math.max(vim.api.nvim_buf_line_count(v.buf) - br + 1, 1), 1)
+  if (sp.row or 0) > 0 and wi.winrow then
+    row = math.max(0, math.min(sp.row - wi.winrow - (wi.winbar or 0), bottom))
+  end
   local cfg = {
     relative = "win",
     win = v.win,
     anchor = "NW",
-    row = math.max(0, vim.api.nvim_win_get_height(v.win) - box_rows(v)),
+    row = row,
     col = 0,
     width = math.max(vim.api.nvim_win_get_width(v.win) - 2, 16),
     height = input_rows(v),
@@ -160,6 +176,12 @@ local function box_cfg(v)
 end
 
 local paint, finish
+
+local function place_box(v)
+  if win_ok(v.iwin) and live(v) then
+    pcall(vim.api.nvim_win_set_config, v.iwin, box_cfg(v))
+  end
+end
 
 local function focus(v, where)
   if not live(v) then
@@ -407,9 +429,7 @@ function paint(v)
     panel._seat_bottom(v.win, v.buf, { content_row = math.max(#lines - br, 1) })
     v.seating = false
   end
-  if win_ok(v.iwin) then
-    pcall(vim.api.nvim_win_set_config, v.iwin, box_cfg(v))
-  end
+  place_box(v)
 end
 
 local function apply_window(v)
@@ -449,6 +469,7 @@ local function watch_window(v)
         -- follow the bottom until the user scrolls up, again once back down
         local wi = vim.fn.getwininfo(win)[1]
         v.follow = wi ~= nil and (wi.botline or 0) >= vim.api.nvim_buf_line_count(v.buf)
+        place_box(v)
       end
     end,
   })

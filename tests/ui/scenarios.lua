@@ -772,6 +772,167 @@ scenario("api_events_band_answered", function()
   events_answered(ctx)
 end)
 
+-- ── obelus.api.open_chat: a backend chat in a window the caller made ───────────
+-- The memo backend serves chats through store.get_chat (ctx.chats: id -> chat);
+-- ctx.sends collects each turn's emit, as memo_guide's does.
+local MEMO_CHAT = {
+  id = "s1",
+  turns = {
+    { author = "you", text = "what counts as a base case here?", turn_id = "u1" },
+    { author = "agent", text = "The input where the answer is **known** without recursing: `factorial(0) = 1`." },
+  },
+}
+
+local function memo_chats(ctx, chats, opts)
+  opts = opts or {}
+  ctx.sends = {}
+  ctx.chats = chats
+  require("obelus.api").register_backend({
+    turn_events = opts.turn_events,
+    name = "memo",
+    schemes = { "memo" },
+    match = function(b)
+      return vim.api.nvim_buf_get_name(b):match("^memo://") ~= nil
+    end,
+    store = {
+      list = function()
+        return {}
+      end,
+      create = function() end,
+      update = function() end,
+      delete = function() end,
+      resolve = function() end,
+      get_chat = function(id)
+        return vim.deepcopy(chats[id])
+      end,
+    },
+    transport = {
+      send = function(_, emit)
+        ctx.sends[#ctx.sends + 1] = emit
+      end,
+    },
+  })
+end
+
+-- open chat `id` in the window `win` (the caller's), as Luodda would
+local function open_chat(id, win, over)
+  local h, why = require("obelus.api").open_chat(vim.tbl_extend("force", {
+    backend = "memo",
+    id = id,
+    win = win,
+    title = "study chat",
+    header = { "study mode · cautious" },
+    agent_name = "tutor",
+  }, over or {}))
+  assert(h, why)
+  C.settle()
+  return h
+end
+
+local function right_split(frac)
+  vim.cmd("botright vsplit")
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_width(win, math.floor(vim.o.columns * (frac or 0.5)))
+  return win
+end
+
+-- an answered chat in a caller vsplit, with a header and a title
+scenario("api_chat_split", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = MEMO_CHAT })
+  open_chat("s1", right_split())
+  C.settle()
+end)
+
+-- three typed lines in the reply box: no prompt sign, the box grows to fit
+scenario("api_chat_reply_multiline", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = MEMO_CHAT })
+  local h = open_chat("s1", right_split())
+  local buf = h.bufs().input
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+    "so the base case is the smallest input,",
+    "and every call has to move towards it?",
+    "what about two base cases?",
+  })
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+  C.settle()
+end)
+
+-- a 12-item numbered plan whose items wrap: hanging indent, no ">" quotes
+local PLAN = { "**Plan proposal 1**", "" }
+for i = 1, 12 do
+  PLAN[#PLAN + 1] = string.format(
+    "%d. read: chapter %d of the invented recursion notes, then write the %s exercise and check it against the tests",
+    i,
+    i,
+    i % 2 == 0 and "short" or "longer"
+  )
+end
+
+scenario("api_chat_plan_wrap", function()
+  local ctx = fresh()
+  memo_chats(ctx, {
+    s1 = {
+      id = "s1",
+      turns = {
+        { author = "you", text = "plan the week for me", turn_id = "u1" },
+        { author = "agent", text = table.concat(PLAN, "\n") },
+      },
+    },
+  })
+  open_chat("s1", right_split(0.6))
+  C.settle()
+end)
+
+-- two views at once: one waiting (a notice, a tool line and the thinking above
+-- "thinking…"), one failed (its tool line and the error message under it)
+scenario("api_chat_events", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = MEMO_CHAT, s2 = vim.tbl_extend("force", vim.deepcopy(MEMO_CHAT), { id = "s2" }) }, {
+    turn_events = true,
+  })
+  local left = right_split()
+  local h1 = open_chat("s1", left)
+  vim.api.nvim_set_current_win(left)
+  vim.cmd("vsplit")
+  local h2 = open_chat("s2", vim.api.nvim_get_current_win(), { title = "second chat" })
+  h1.send("and for fibonacci?")
+  local e1 = ctx.sends[1]
+  e1({ type = "start" })
+  e1({ type = "notice", text = "switched to another provider" })
+  e1({ type = "tool", operation = "fetch", url = "https://example.invalid/fib" })
+  e1({ type = "thinking", text = "Fibonacci has two base cases, fib(0) and fib(1)." })
+  h2.send("and for fibonacci?")
+  local e2 = ctx.sends[2]
+  e2({ type = "start" })
+  e2({ type = "tool", operation = "search" })
+  e2({ type = "delta", text = "Two base" })
+  e2({ type = "error", message = "provider overloaded\nretry in a minute" })
+  C.settle()
+end)
+
+-- chat_sidebar's review chat and a chat view open at once, both streaming
+scenario("api_chat_beside_review", function()
+  local ctx = fresh({ mode = "sidebar" })
+  local c = conversation(ctx, { sl = 11, el = 13 })
+  require("obelus.render").render_all()
+  cursor(11)
+  local panel = require("obelus.panel")
+  panel.open_thread(c.id, false)
+  wait_chat(panel)
+  memo_chats(ctx, { s1 = MEMO_CHAT })
+  vim.api.nvim_set_current_win(vim.fn.bufwinid(ctx.buf))
+  vim.cmd("belowright split")
+  local h = open_chat("s1", vim.api.nvim_get_current_win())
+  require("obelus").chat_send(c.id, "and for factor = -2?", "send")
+  ctx.F.delta("With `factor = -2` every value maps to **0**.")
+  h.send("and for fibonacci?")
+  ctx.sends[1]({ type = "start" })
+  ctx.sends[1]({ type = "delta", text = "Two base cases: `fib(0) = 0` and `fib(1) = 1`." })
+  C.settle()
+end)
+
 -- ── setup / keymap registration path ──────────────────────────────────────────
 scenario("registration", function()
   fresh()

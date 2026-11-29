@@ -142,6 +142,10 @@ mutate "first-use-overwrites-default-Y" lua/obelus/init.lua \
   'function M.quick_reply(id)' 'function M.quick_reply(id)
   vim.keymap.set("n", "Y", "dd", { desc = "review lazy overwrite" })'
 
+# api.open_chat: a statuscolumn on the chat view's reply box (a prompt sign)
+mutate "chat-reply-box-statuscolumn" lua/obelus/chatview.lua \
+  'wo.statuscolumn = "" -- no prompt sign' 'wo.statuscolumn = "› "'
+
 # Harness mutations: patch the copy's supervisor and run the self-test cases that
 # guard it (tests/ui/selftest.sh, OBELUS_UI_SELFTEST_ONLY). CAUGHT = the unmodified
 # copy passes those cases and the mutated copy fails one of them by name.
