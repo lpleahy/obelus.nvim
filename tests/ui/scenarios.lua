@@ -270,6 +270,46 @@ scenario("chat_sidebar", function()
   C.settle()
 end)
 
+-- pinned before the chat view (api.open_chat) reused the chat's pieces: a
+-- review reply with a multi-word Markdown link, a bare long URL and a numbered
+-- list whose items wrap, in the sidebar chat
+local LINKS_AGENT = table.concat({
+  "See [the clamp design notes](https://example.invalid/notes/clamp), and the long",
+  "write-up at https://example.invalid/a/very/long/path/that/goes/on/and/on/about/clamping/values for details.",
+  "",
+  "1. Validate `factor` before the loop and raise a clear error that names the bad value it was given.",
+  "2. Clamp each input first, then scale it, so the output range stays the same for every caller.",
+  "3. Document the behaviour in the module header.",
+}, "\n")
+
+scenario("chat_sidebar_links", function()
+  local ctx = fresh({ mode = "sidebar" })
+  local c = add(ctx, { sl = 11, el = 13 })
+  ctx.store.add_turn(c.id, "agent", LINKS_AGENT)
+  require("obelus.render").render_all()
+  cursor(11)
+  local panel = require("obelus.panel")
+  panel.open_thread(c.id, false)
+  wait_chat(panel)
+  C.settle()
+end)
+
+-- pinned likewise: a popup chat whose history is taller than the popup, seated
+-- at the bottom (the dimmed "<<<" handling of a mid-wrapped top line)
+scenario("chat_popup_long", function()
+  local ctx = fresh()
+  local c = conversation(ctx, { sl = 11, el = 13 })
+  ctx.store.add_turn(c.id, "you", "and the rounding? " .. string.rep("does clamping first change it ", 6))
+  ctx.store.add_turn(c.id, "agent", LONG_AGENT .. "\n\n" .. LINKS_AGENT)
+  require("obelus.render").render_all()
+  cursor(11)
+  vim.o.smoothscroll = true -- the user's value, which the popup inherits
+  local panel = require("obelus.panel")
+  panel.open_thread(c.id, true)
+  wait_chat(panel)
+  C.settle()
+end)
+
 -- ── threads sidebar panel (one representative list) ───────────────────────────
 scenario("panel_list", function()
   local ctx = fresh({ mode = "sidebar" })
