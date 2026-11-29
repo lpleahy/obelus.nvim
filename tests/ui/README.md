@@ -93,7 +93,7 @@ diff.
 
 - `make ui-mutations` (`tests/ui/mutations.sh`, about 2 min) first checks that the
   unmodified tree passes. If it doesn't, for example because the Neovim version is
-  wrong, the script stops and reports an invalid environment. It then applies 18
+  wrong, the script stops and reports an invalid environment. It then applies 19
   small mutations to a temp copy, covering visuals, extmarks, float stacking and
   setup. A mutation counts as caught only on a baseline mismatch with no harness
   error. One more mutation removes the supervisor's member teardown and must fail
