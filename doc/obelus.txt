@@ -1773,8 +1773,10 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     Sends go through `transport.send` exactly as a thread's, and turn
     events show as on a thread. |obelus-config-keys.chat| applies in the
     reply box (<CR> sends from normal mode). After a failed turn its
-    message is back in the box: <CR> or `send()` retries it under the same
-    `turn_id`. Error and notice rows wrap; none is cut at the width. The view's
+    message is back in the box and shows in the history as a draft: <CR> or
+    `send()` retries it under the same `turn_id`. A chat that opens with a
+    stored unanswered message offers it in the box; sending it asks for its
+    answer under its own `turn_id`. Closing the view keeps a pending message. Error and notice rows wrap; none is cut at the width. The view's
     record is never in the review list, quickfix, counts, batches, mentions
     or the JSONL. `close()` closes your window; the draft and a reply in
     flight stay in memory, and opening the same chat again (any window)
