@@ -3135,4 +3135,10 @@ function M.refresh_preview(force)
   fill_preview(force) -- throttled/coalesced unless forced — see fill_preview's doc comment
 end
 
+-- Pieces obelus.chatview (api.open_chat's view) reuses, each with an explicit
+-- buffer/window argument; the panel's own calls above are unchanged.
+M._decorate = decorate -- (decos, buf, win)
+M._seat_bottom = seat_bottom -- (win, buf, opts)
+M._rm_quarantine = rm_quarantine -- (buf)
+
 return M

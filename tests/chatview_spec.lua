@@ -1,0 +1,338 @@
+-- obelus.api.open_chat: a backend chat in a window the caller made (obelus.chatview).
+-- An invented in-memory backend ("talk"); no CLI, no network.
+T.describe("chatview")
+
+local api = require("obelus.api")
+local claims = require("obelus.claims")
+
+local function clear_backends()
+  for _, name in ipairs(api.backends()) do
+    api.unregister_backend(name)
+  end
+end
+
+-- B.chats is the backend's "database" (id -> chat); B.sends every transport.send
+-- with its emit; B.reasons every cancel reason.
+local function talk_backend()
+  local B = { chats = {}, sends = {}, reasons = {}, reads = 0 }
+  B.spec = {
+    name = "talk",
+    schemes = { "talk" },
+    turn_events = true,
+    match = function(bufnr)
+      return vim.api.nvim_buf_get_name(bufnr):match("^talk://") ~= nil
+    end,
+    store = {
+      list = function()
+        return {}
+      end,
+      create = function() end,
+      update = function() end,
+      delete = function() end,
+      resolve = function() end,
+      get_chat = function(id)
+        B.reads = B.reads + 1
+        return vim.deepcopy(B.chats[id])
+      end,
+    },
+    transport = {
+      send = function(req, emit)
+        B.sends[#B.sends + 1] = { req = req, emit = emit }
+        return function(info)
+          B.reasons[#B.reasons + 1] = info.reason
+        end
+      end,
+    },
+  }
+  return B
+end
+
+local function setup(opts)
+  local ctx = T.fresh(opts)
+  clear_backends()
+  claims._dir = vim.fn.tempname() .. "/claims"
+  claims._reset()
+  vim.cmd("silent! only")
+  vim.cmd("enew")
+  local B = talk_backend()
+  B.chats["s1"] = {
+    id = "s1",
+    turns = {
+      { author = "you", text = "what is a base case?", turn_id = "u1" },
+      { author = "agent", text = "The input you answer **without** recursing." },
+    },
+  }
+  api.register_backend(B.spec)
+  ctx.B = B
+  return ctx
+end
+
+local function with_chat(opts, fn)
+  local ctx = setup(opts)
+  local ok, err = pcall(fn, ctx)
+  clear_backends()
+  vim.cmd("silent! only")
+  vim.cmd("enew")
+  if not ok then
+    error(err, 0)
+  end
+end
+
+local function vsplit()
+  vim.cmd("vsplit")
+  return vim.api.nvim_get_current_win()
+end
+
+local function history(h)
+  return table.concat(vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false), "\n")
+end
+
+local function box_win(h)
+  return vim.fn.bufwinid(h.bufs().input)
+end
+
+T.it("capabilities.chat_view is set; the version stays 0.1.0; bad options give a reason", function()
+  with_chat(nil, function(ctx)
+    T.eq(api.capabilities.chat_view, true)
+    T.eq(api.version, "0.1.0")
+    local win = vim.api.nvim_get_current_win()
+    local h, why = api.open_chat({ backend = "nope", id = "s1", win = win })
+    T.is_nil(h)
+    T.contains(why, "no backend named nope")
+    h, why = api.open_chat({ backend = "talk", id = "s1", win = 99999 })
+    T.is_nil(h)
+    T.contains(why, "win must be a valid window")
+    h, why = api.open_chat({ backend = "talk", id = "missing", win = win })
+    T.is_nil(h)
+    T.contains(why, "has no chat missing")
+    ctx.B.spec.store.get_chat = nil
+    h, why = api.open_chat({ backend = "talk", id = "s1", win = win })
+    T.is_nil(h)
+    T.contains(why, "has no store.get_chat")
+  end)
+end)
+
+T.it("open: the turns render in the caller's window, no range label, the view's window options", function()
+  with_chat(nil, function()
+    local win = vsplit()
+    local h = api.open_chat({
+      backend = "talk",
+      id = "s1",
+      win = win,
+      title = "study chat",
+      header = { "study mode · cautious" },
+      agent_name = "luodda",
+    })
+    T.ok(h and h.valid(), "no handle")
+    T.eq(h.win(), win)
+    local text = history(h)
+    T.contains(text, "study mode · cautious")
+    T.contains(text, "what is a base case?")
+    T.contains(text, "luodda")
+    T.ok(not text:find("L1-L1", 1, true), "the range label is shown")
+    T.ok(not text:find("agent ↩", 1, true), "agent_name not used")
+    local wo = vim.wo[win]
+    T.eq({ wo.wrap, wo.linebreak, wo.breakindent, wo.smoothscroll }, { true, true, true, false })
+    T.contains(wo.fillchars, "lastline: ")
+    T.contains(wo.statuscolumn, "'obelus.panel'.statuscol(")
+    T.eq(wo.winbar, " study chat ")
+    T.eq(vim.bo[h.bufs().history].filetype, "markdown")
+    local bw = box_win(h)
+    T.ok(bw ~= -1, "no reply box")
+    T.eq(vim.wo[bw].statuscolumn, "")
+    T.eq(vim.api.nvim_get_current_win(), bw) -- focus = "input" by default
+    -- none of it is a review thread: not in the list, counts, batch, quickfix or JSONL
+    local store = require("obelus.store")
+    T.eq(#store.all(), 0)
+    T.eq(#store.pending(), 0)
+    T.ok(store.get("api:talk:chat:s1") ~= nil, "store.get does not find the chat")
+    store.save()
+    T.eq(vim.fn.readfile(store.store_path()), {})
+    require("obelus.view").quickfix()
+    T.eq(#vim.fn.getqflist(), 0)
+  end)
+end)
+
+T.it("close, reopen and a new window: draft kept, on_close reasons, the window closes only on close()", function()
+  with_chat(nil, function()
+    local reasons = {}
+    local function on_close(_, r)
+      reasons[#reasons + 1] = r
+    end
+    local win = vsplit()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win, on_close = on_close })
+    h.set_draft("first line\nsecond line")
+    T.ok(vim.api.nvim_win_is_valid(win), "window closed early")
+    h.close()
+    T.eq(reasons, { "user" })
+    T.ok(not vim.api.nvim_win_is_valid(win), "close() left the caller's window")
+    T.eq(h.valid(), false)
+    -- reopen: the draft is back in the box
+    local win2 = vsplit()
+    local h2 = api.open_chat({ backend = "talk", id = "s1", win = win2, on_close = on_close })
+    T.eq(vim.api.nvim_buf_get_lines(h2.bufs().input, 0, -1, false), { "first line", "second line" })
+    -- the same chat into another window: the view moves, the old window stays
+    local win3 = vsplit()
+    local h3 = api.open_chat({ backend = "talk", id = "s1", win = win3, on_close = on_close })
+    T.ok(h3 == h2, "a new handle for the same chat")
+    T.eq(h2.win(), win3)
+    T.ok(vim.api.nvim_win_is_valid(win2), "moving closed the old window")
+    T.eq(#reasons, 1)
+    vim.api.nvim_win_close(win3, true)
+    T.eq(reasons, { "user", "window" })
+  end)
+end)
+
+T.it("replaced and backend reasons; unregister closes the view's window", function()
+  with_chat(nil, function(ctx)
+    ctx.B.chats["s2"] = { id = "s2", turns = {} }
+    local reasons = {}
+    local win = vsplit()
+    api.open_chat({
+      backend = "talk",
+      id = "s1",
+      win = win,
+      on_close = function(_, r)
+        reasons[#reasons + 1] = "s1:" .. r
+      end,
+    })
+    local h2 = api.open_chat({
+      backend = "talk",
+      id = "s2",
+      win = win,
+      on_close = function(_, r)
+        reasons[#reasons + 1] = "s2:" .. r
+      end,
+    })
+    T.eq(reasons, { "s1:replaced" })
+    T.ok(vim.api.nvim_win_is_valid(win), "replacing closed the window")
+    T.ok(h2.valid(), "the new view is not live")
+    api.unregister_backend("talk")
+    T.eq(reasons, { "s1:replaced", "s2:backend" })
+    T.ok(not vim.api.nvim_win_is_valid(win), "unregister left the window")
+    T.is_nil(require("obelus.store").get("api:talk:chat:s2"))
+  end)
+end)
+
+T.it("send goes to the backend with turn_id; events show; a reply finishing while closed shows on reopen", function()
+  with_chat(nil, function(ctx)
+    local win = vsplit()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    h.set_draft("and for fibonacci?")
+    T.eq(h.send(), true)
+    T.eq(#ctx.B.sends, 1)
+    local req = ctx.B.sends[1].req
+    T.eq({ req.id, req.text }, { "s1", "and for fibonacci?" })
+    T.ok(type(req.turn_id) == "string" and req.turn_id ~= "", "no turn_id")
+    T.eq(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false), { "" })
+    local emit = ctx.B.sends[1].emit
+    emit({ type = "start" })
+    emit({ type = "tool", operation = "search" })
+    require("obelus.chatview").refresh()
+    T.contains(history(h), "searched the web")
+    h.close()
+    emit({ type = "delta", text = "Two base cases." })
+    emit({ type = "done" })
+    local h2 = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    T.contains(history(h2), "Two base cases.")
+    T.contains(history(h2), "and for fibonacci?")
+  end)
+end)
+
+T.it("store reload: the view reads get_chat again, keeps window and draft, cancels the reply (invalidate)", function()
+  with_chat(nil, function(ctx)
+    local win = vsplit()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    h.send("a question")
+    T.eq(#ctx.B.sends, 1)
+    h.set_draft("still typing")
+    ctx.B.chats["s1"].turns[#ctx.B.chats["s1"].turns + 1] = { author = "you", text = "from elsewhere", turn_id = "u9" }
+    ctx.B.chats["s1"].turns[#ctx.B.chats["s1"].turns + 1] = { author = "agent", text = "answered elsewhere" }
+    require("obelus.store").load()
+    T.eq(ctx.B.reasons, { "invalidate" })
+    T.ok(h.valid() and h.win() == win, "the view did not survive the reload")
+    T.contains(history(h), "answered elsewhere")
+    T.eq(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false), { "still typing" })
+    T.is_nil(require("obelus.jobs").get("api:talk:chat:s1"))
+  end)
+end)
+
+T.it("a closed chat refuses sends, keeps the draft, shows the reason, and its box is read-only", function()
+  with_chat(nil, function(ctx)
+    ctx.B.chats["s1"].closed = "the server stopped"
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    T.contains(history(h), "the server stopped")
+    T.eq(vim.bo[h.bufs().input].modifiable, false)
+    local msgs, orig = {}, vim.notify
+    vim.notify = function(m)
+      msgs[#msgs + 1] = m
+    end
+    local ok = h.send("hello?")
+    vim.notify = orig
+    T.eq(ok, false)
+    T.eq(#ctx.B.sends, 0)
+    T.contains(msgs[1], "the server stopped")
+    T.eq(require("obelus.store").pending_you_text(require("obelus.store").get("api:talk:chat:s1")), "hello?")
+  end)
+end)
+
+T.it("caller keys and keys.chat are mapped on both buffers and go with them", function()
+  with_chat({ keys = { chat = { close = "x" } } }, function()
+    local hit = 0
+    local h = api.open_chat({
+      backend = "talk",
+      id = "s1",
+      win = vsplit(),
+      keys = { {
+        ",a",
+        function()
+          hit = hit + 1
+        end,
+        desc = "accept",
+      } },
+    })
+    local bufs = h.bufs()
+    for _, b in ipairs({ bufs.history, bufs.input }) do
+      local found = false
+      for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, "n")) do
+        found = found or m.lhs == ",a"
+      end
+      T.ok(found, "caller key missing on buffer " .. b)
+    end
+    vim.api.nvim_set_current_win(h.win())
+    vim.api.nvim_feedkeys(",a", "x", false)
+    T.eq(hit, 1)
+    local maps = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(bufs.history, "n")) do
+      maps[m.lhs] = true
+    end
+    T.ok(maps["x"] and not maps["q"], "keys.chat.close not honoured")
+    vim.api.nvim_feedkeys("x", "x", false)
+    T.eq(h.valid(), false)
+    T.ok(not vim.api.nvim_buf_is_valid(bufs.history) and not vim.api.nvim_buf_is_valid(bufs.input), "buffers stay")
+  end)
+end)
+
+T.it("a markview on the runtimepath is never attached by a chat view; no corner spinner", function()
+  local attached = 0
+  package.loaded["markview.actions"] = {
+    attach = function()
+      attached = attached + 1
+    end,
+  }
+  local ok, err = pcall(with_chat, { progress = { display = "corner" } }, function()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    h.send("go on")
+    require("obelus.chatview").refresh()
+    T.eq(attached, 0)
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      local b = vim.api.nvim_win_get_buf(w)
+      local l = vim.api.nvim_buf_get_lines(b, 0, 1, false)[1] or ""
+      T.ok(not l:find("obelus: 1 job", 1, true), "the corner spinner counts the chat")
+    end
+  end)
+  package.loaded["markview.actions"] = nil
+  if not ok then
+    error(err, 0)
+  end
+end)

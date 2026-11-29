@@ -990,13 +990,13 @@ end
 -- author name/status on turn 1, the range label + optional #tag on turn 1, and the
 -- trailing "· draft" marker on an unsent turn. Pure extraction from the old build()
 -- loop — identical strings/hls/ordering, just named and given a `role` per chunk.
-local function turn_header(comment, t, i, is_last, status, agent)
+local function turn_header(comment, t, i, is_last, status, agent, standalone)
   local header
   if agent then
     header = { { "agent ↩", "ObelusReplyHeader", role = "header" } }
   else
     header = { { t.author or "you", "ObelusThreadHeader", role = "header" } }
-    if i == 1 then
+    if i == 1 and not standalone then -- a chat view's record has no range, status or chips
       if status == "resolved" then
         header[#header + 1] = { "  ✓", "ObelusReplyHeader", role = "header" }
       elseif status == "needs_response" then
@@ -1946,7 +1946,9 @@ end
 ---glyph) come from the caller (jobs.live(c) / progress.frame()).
 ---@param comment table
 ---@param width integer full text width of the window
----@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string }
+---opts.standalone (only obelus.chatview passes it): the first turn's header has
+---no range label (a chat view's record is anchored to no lines).
+---@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string, standalone?: boolean }
 function M.build(comment, width, opts)
   opts = opts or {}
   local store = require("obelus.store")
@@ -1995,7 +1997,7 @@ function M.build(comment, width, opts)
       rule_row(rows, agent, i == 1 and "─" or "┄", barN, ruleN)
     end
 
-    content_row(rows, agent, bar, bg, turn_header(comment, t, i, i == #turns, status, agent))
+    content_row(rows, agent, bar, bg, turn_header(comment, t, i, i == #turns, status, agent, opts.standalone))
 
     -- the commented code snippet on the original comment (so a multi-line /
     -- partial selection is visible without the file, e.g. in the sidebar)

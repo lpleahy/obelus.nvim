@@ -152,7 +152,7 @@ local function render()
           end
         end
       end
-      if not visible and mode ~= "off" and mode ~= "statusline" then
+      if not visible and not job.chat_view and mode ~= "off" and mode ~= "statusline" then
         corner = corner + 1 -- nothing on screen shows this job → count it in the corner
       end
     end
@@ -214,6 +214,8 @@ end
 function M.start(opts)
   seq = seq + 1
   local job = { id = seq, label = opts.label or "agent", comments = opts.comments or {}, status = "running" }
+  -- obelus.api: a chat view's job shows its own "thinking…" row, never the corner
+  job.chat_view = package.loaded["obelus.chatview"] and package.loaded["obelus.chatview"]._owns(job.comments) or nil
   -- always prepare inline targets; render() decides each frame, per comment, whether a
   -- view is showing the thread (spinner lives there) or we fall back to inline/corner
   local mode = display()
