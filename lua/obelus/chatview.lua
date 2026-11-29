@@ -95,13 +95,28 @@ local function box_rows(v)
   return input_rows(v) + 2
 end
 
--- the record's draft (its trailing uncommitted "you" turn) = `text`; "" drops it
-local function save_draft(v, text)
+-- The record's last turn when it is a "you" turn the backend stored (committed,
+-- with a turn_id) and has not answered: sending it again only asks for the answer.
+local function stored_unanswered(c)
+  local tail = c and c.turns and c.turns[#c.turns]
+  if tail and tail.author == "you" and tail.committed and tail.turn_id then
+    return tail
+  end
+end
+
+-- The record's draft (its trailing uncommitted "you" turn) = `text`; "" drops
+-- it, unless `keep` (closing the view never drops a pending turn). The text of
+-- a stored unanswered turn is not a draft: nothing is saved for it.
+local function save_draft(v, text, keep)
   local c = store().get(v.id)
   if not c then
     return
   end
   local tail = c.turns and c.turns[#c.turns]
+  local stored = stored_unanswered(c)
+  if (text == "" and keep) or (stored and text == stored.text) then
+    return
+  end
   if text ~= "" then
     store().set_pending_you(v.id, text)
   elseif tail and tail.author == "you" and not tail.committed and not c.dispatching then
@@ -151,9 +166,18 @@ local function box_cfg(v)
   local br = box_rows(v)
   local bottom = math.max(0, vim.api.nvim_win_get_height(v.win) - (wi.winbar or 0) - br)
   local row = bottom
+  -- the text area's first screen row: for a bordered float getwininfo's winrow
+  -- is its top border, so the interior starts one row below it
+  local top = (wi.winrow or 0) + (wi.winbar or 0)
+  local border = vim.api.nvim_win_get_config(v.win).border
+  if type(border) == "table" and #border > 0 then
+    local t = border[(1 % #border) + 1] -- the top edge (border[2]; a shorter list repeats)
+    t = type(t) == "table" and t[1] or t
+    top = top + ((t ~= nil and t ~= "") and 1 or 0)
+  end
   local sp = vim.fn.screenpos(v.win, math.max(vim.api.nvim_buf_line_count(v.buf) - br + 1, 1), 1)
   if (sp.row or 0) > 0 and wi.winrow then
-    row = math.max(0, math.min(sp.row - wi.winrow - (wi.winbar or 0), bottom))
+    row = math.max(0, math.min(sp.row - top, bottom))
   end
   local cfg = {
     relative = "win",
@@ -171,6 +195,8 @@ local function box_cfg(v)
   local f = footer(v)
   if f then
     cfg.footer, cfg.footer_pos = f, "right"
+  else
+    cfg.footer = "" -- clears a footer set while hints were on
   end
   return cfg
 end
@@ -238,7 +264,11 @@ local function send(v, text)
   end
   local from_box = text == nil
   text = from_box and box_text(v) or vim.trim(tostring(text))
-  if text == "" then
+  local stored = stored_unanswered(c)
+  if text == "" and not stored then
+    text = store().pending_you_text(c) or "" -- an empty box sends the record's pending draft
+  end
+  if text == "" and not stored then
     return false
   end
   if c.closed then
@@ -257,7 +287,11 @@ local function send(v, text)
   end
   v.follow = true
   v.awaiting = true -- until the send settles (see paint)
-  require("obelus").chat_send(v.id, text, "send")
+  if stored and (text == "" or text == stored.text) then
+    require("obelus").dispatch(v.id) -- the stored turn, answered under its own turn_id
+  else
+    require("obelus").chat_send(v.id, text, "send")
+  end
   paint(v)
   return true
 end
@@ -328,7 +362,8 @@ local function open_box(v)
     pcall(vim.api.nvim_buf_set_name, buf, v.opts.name .. " · reply")
   end
   local c = store().get(v.id)
-  local pend = c and store().pending_you_text(c)
+  local stored = stored_unanswered(c)
+  local pend = c and (store().pending_you_text(c) or (stored and stored.text))
   if pend and pend ~= "" then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(pend, "\n"))
   end
@@ -365,7 +400,7 @@ local function open_box(v)
     once = true,
     callback = function()
       if not v.ended and v.iwin == iwin then
-        save_draft(v, box_text(v)) -- closed on its own: keep the text; the next paint reopens it
+        save_draft(v, box_text(v), true) -- closed on its own: keep the text; the next paint reopens it
         v.iwin, v.ibuf = nil, nil
       end
     end,
@@ -404,11 +439,16 @@ function paint(v)
   for _, l in ipairs(header) do
     push(l, { segs = { { 0, #l, M.LOOK.header_hl } } })
   end
+  local tail = c.turns and c.turns[#c.turns]
+  local failed = tail and tail.author == "you" and not tail.committed and tail.turn_id ~= nil
+  failed = failed and tail._api_sent_text == tail.text
   local rows = require("obelus.thread").build(c, width - 1, {
     markdown = true,
     rules = true,
     with_code = false,
-    hide_draft = true,
+    -- the draft is in the box; a SUBMITTED one that got no answer (a failed
+    -- turn) also stays in the history, marked "· draft", above what failed
+    hide_draft = not failed,
     live = require("obelus.jobs").live(c),
     spinner = require("obelus.progress").frame(),
     standalone = true,
@@ -494,7 +534,7 @@ function finish(v, reason, close_win)
     return
   end
   if buf_ok(v.ibuf) then
-    save_draft(v, box_text(v))
+    save_draft(v, box_text(v), true)
   end
   v.ended = true
   for i, x in ipairs(views) do
@@ -504,6 +544,7 @@ function finish(v, reason, close_win)
     end
   end
   pcall(vim.api.nvim_del_augroup_by_id, v.group)
+  require("obelus.panel")._clear_bars(v.buf)
   if win_ok(v.iwin) then
     pcall(vim.api.nvim_win_close, v.iwin, true)
   end

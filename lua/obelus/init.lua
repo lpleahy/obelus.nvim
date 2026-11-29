@@ -242,6 +242,9 @@ function M.toggle_hints()
     require("obelus.panel").refresh()
   end)
   render.render_all()
+  if package.loaded["obelus.chatview"] then
+    package.loaded["obelus.chatview"].refresh() -- api.open_chat's reply-box footers
+  end
   vim.notify("obelus: keybind hints " .. (config.ui.hints and "shown" or "hidden"), vim.log.levels.INFO)
 end
 

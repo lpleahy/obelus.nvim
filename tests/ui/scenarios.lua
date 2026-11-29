@@ -912,6 +912,29 @@ scenario("api_chat_events", function()
   C.settle()
 end)
 
+-- the same chat in a caller's bordered float with a short history: the reply box
+-- sits right under the last turn's divider (no blank row above it)
+scenario("api_chat_float", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = MEMO_CHAT })
+  local width, height = math.floor(vim.o.columns * 0.7), math.floor(vim.o.lines * 0.7)
+  local win = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+    relative = "editor",
+    row = 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    width = width,
+    height = height,
+    border = "rounded",
+    style = "minimal",
+  })
+  local h = open_chat("s1", win)
+  local cfg = vim.api.nvim_win_get_config(vim.fn.bufwinid(h.bufs().input))
+  local first_reserved = vim.api.nvim_buf_line_count(h.bufs().history) - (cfg.height + 2) + 1
+  local tw = vim.fn.screenpos(win, first_reserved, 1).row - vim.fn.getwininfo(win)[1].winrow - 1
+  assert(cfg.row == tw, "the reply box is not on the reserved rows: row " .. cfg.row .. ", want " .. tw)
+  C.settle()
+end)
+
 -- a failed turn: its message is back in the reply box (<CR> retries it under the
 -- same turn_id), and the long error wraps instead of being cut at the width
 scenario("api_chat_failed_retry", function()

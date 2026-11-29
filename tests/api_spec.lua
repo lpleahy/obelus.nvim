@@ -1510,7 +1510,7 @@ T.it("a claim whose sync fails is not reported durable; its marker stays and blo
   end
   vim.uv.fs_open = function(path, ...)
     local fd, e, c = open(path, ...)
-    if fd and type(path) == "string" and path:match("/luodda$") then
+    if fd and path == claims.dir() .. "/luodda" then -- the marker only, never an ancestor named luodda
       marker_fds[fd] = true
     end
     return fd, e, c

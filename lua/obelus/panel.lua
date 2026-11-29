@@ -3140,5 +3140,8 @@ end
 M._decorate = decorate -- (decos, buf, win)
 M._seat_bottom = seat_bottom -- (win, buf, opts)
 M._rm_quarantine = rm_quarantine -- (buf)
+function M._clear_bars(buf) -- a chat view's history buffer is gone: drop its bar map
+  bar_maps[buf] = nil
+end
 
 return M

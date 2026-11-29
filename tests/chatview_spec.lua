@@ -385,3 +385,83 @@ T.it("a long error row wraps in the view, never cut at the window's width", func
     end
   end)
 end)
+
+-- a send that fails, from the box; returns the handle and the reply-box buffer
+local function failed_send(ctx, text)
+  local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+  vim.api.nvim_buf_set_lines(h.bufs().input, 0, -1, false, { text })
+  T.eq(h.send(), true)
+  ctx.B.sends[#ctx.B.sends].emit({ type = "error", message = "provider overloaded" })
+  return h
+end
+
+T.it("(b) a failed turn's message shows in the history as a draft, above what failed", function()
+  with_chat(nil, function(ctx)
+    local h = failed_send(ctx, "why two base cases?")
+    local text = history(h)
+    local you = text:find("you  · draft", 1, true)
+    local msg = text:find("why two base cases?", 1, true)
+    local err = text:find("error: provider overloaded", 1, true)
+    T.ok(you and msg and err and you < msg and msg < err, "no draft turn above the error:\n" .. text)
+  end)
+end)
+
+T.it("(c) closing the view never wipes a pending turn, with the box full or emptied", function()
+  with_chat(nil, function(ctx)
+    local store = require("obelus.store")
+    local h = failed_send(ctx, "why two base cases?")
+    h.close()
+    T.eq(store.pending_you_text(store.get("api:talk:chat:s1")), "why two base cases?")
+    local h2 = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    T.eq(vim.api.nvim_buf_get_lines(h2.bufs().input, 0, -1, false), { "why two base cases?" })
+    vim.api.nvim_buf_set_lines(h2.bufs().input, 0, -1, false, { "" }) -- the user empties the box
+    h2.close()
+    T.eq(store.pending_you_text(store.get("api:talk:chat:s1")), "why two base cases?")
+    local h3 = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    T.eq(vim.api.nvim_buf_get_lines(h3.bufs().input, 0, -1, false), { "why two base cases?" })
+    T.eq(h3.send(), true)
+    T.eq(ctx.B.sends[2].req.turn_id, ctx.B.sends[1].req.turn_id)
+  end)
+end)
+
+T.it("(d) a chat that opens with a stored unanswered turn offers it; <CR> and send() ask under its turn_id", function()
+  with_chat(nil, function(ctx)
+    ctx.B.chats["s1"].turns[#ctx.B.chats["s1"].turns + 1] = { author = "you", text = "stored question", turn_id = "u7" }
+    local store = require("obelus.store")
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local input = h.bufs().input
+    T.eq(vim.api.nvim_buf_get_lines(input, 0, -1, false), { "stored question" })
+    -- closing with it in the box adds no draft (it is the stored turn, not a new message)
+    h.close()
+    local n = #store.get("api:talk:chat:s1").turns
+    h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    input = h.bufs().input
+    T.eq(#store.get("api:talk:chat:s1").turns, n)
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(input))
+    vim.api.nvim_feedkeys(vim.keycode("<CR>"), "x", false)
+    T.eq(#ctx.B.sends, 1)
+    T.eq({ ctx.B.sends[1].req.turn_id, ctx.B.sends[1].req.text }, { "u7", "stored question" })
+    ctx.B.sends[1].emit({ type = "error" })
+    T.eq(h.send(), true) -- no text: the stored turn again
+    T.eq({ ctx.B.sends[2].req.turn_id, ctx.B.sends[2].req.text }, { "u7", "stored question" })
+    ctx.B.sends[2].emit({ type = "delta", text = "Answered at last." })
+    ctx.B.sends[2].emit({ type = "done" })
+    T.contains(history(h), "Answered at last.")
+    T.eq(#vim.tbl_filter(function(t)
+      return t.text == "stored question"
+    end, store.get("api:talk:chat:s1").turns), 1)
+  end)
+end)
+
+T.it("the statusline leaves out a chat view's job; :ObelusHints off clears the reply box footer", function()
+  with_chat({ render = { hints = true } }, function()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local iwin = vim.fn.bufwinid(h.bufs().input)
+    T.ok(vim.api.nvim_win_get_config(iwin).footer ~= nil, "no footer with hints on")
+    h.send("go on")
+    T.eq(require("obelus.progress").statusline(), "")
+    require("obelus").toggle_hints()
+    local f = vim.api.nvim_win_get_config(iwin).footer
+    T.ok(f == nil or f == "" or (type(f) == "table" and #f == 0), "the footer stays: " .. vim.inspect(f))
+  end)
+end)

@@ -28,10 +28,11 @@ local function display()
   return (config.options.progress and config.options.progress.display) or "auto"
 end
 
-local function count_running()
+-- `views_too` = false: leave out the jobs a chat view shows itself (statusline)
+local function count_running(views_too)
   local n = 0
   for _, j in pairs(jobs) do
-    if j.status == "running" then
+    if j.status == "running" and (views_too ~= false or not j.chat_view) then
       n = n + 1
     end
   end
@@ -281,7 +282,7 @@ end
 
 ---Statusline component (for lualine etc.): "⠙ 2" while jobs run, "" when idle.
 function M.statusline()
-  local n = count_running()
+  local n = count_running(false)
   if n == 0 then
     return ""
   end
