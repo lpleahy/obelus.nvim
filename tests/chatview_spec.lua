@@ -161,7 +161,8 @@ T.it("close, reopen and a new window: draft kept, on_close reasons, the window c
     end
     local win = vsplit()
     local h = api.open_chat({ backend = "talk", id = "s1", win = win, on_close = on_close })
-    h.set_draft("first line\nsecond line")
+    -- typed into the box (not set_draft): close() itself must keep it
+    vim.api.nvim_buf_set_lines(h.bufs().input, 0, -1, false, { "first line", "second line" })
     T.ok(vim.api.nvim_win_is_valid(win), "window closed early")
     h.close()
     T.eq(reasons, { "user" })

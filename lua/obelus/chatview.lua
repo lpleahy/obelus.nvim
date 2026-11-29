@@ -603,7 +603,9 @@ function M.open(id, opts)
       local old = v.win
       vim.api.nvim_win_set_buf(win, v.buf)
       v.win = win
-      pcall(vim.api.nvim_win_set_buf, old, vim.api.nvim_create_buf(false, true))
+      local blank = vim.api.nvim_create_buf(false, true)
+      vim.bo[blank].bufhidden = "wipe"
+      pcall(vim.api.nvim_win_set_buf, old, blank) -- the old window stays, empty
       pcall(vim.api.nvim_clear_autocmds, { group = v.group, pattern = tostring(old) })
       watch_window(v)
     end
