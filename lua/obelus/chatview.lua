@@ -105,8 +105,10 @@ local function stored_unanswered(c)
 end
 
 -- The record's draft (its trailing uncommitted "you" turn) = `text`; "" drops
--- it, unless `keep` (closing the view never drops a pending turn). The text of
--- a stored unanswered turn is not a draft: nothing is saved for it.
+-- it. With `keep` (the view closing) an empty box drops only an UNSENT draft:
+-- a SENT one that got no answer (it has a turn_id and its text is unchanged
+-- since it was sent, so the backend may know it) is kept, to be offered again.
+-- The text of a stored unanswered turn is not a draft: nothing is saved for it.
 local function save_draft(v, text, keep)
   local c = store().get(v.id)
   if not c then
@@ -114,12 +116,16 @@ local function save_draft(v, text, keep)
   end
   local tail = c.turns and c.turns[#c.turns]
   local stored = stored_unanswered(c)
-  if (text == "" and keep) or (stored and text == stored.text) then
+  local sent = tail and tail.author == "you" and not tail.committed and tail.turn_id ~= nil
+  sent = sent and tail._api_sent_text == tail.text
+  if (text == "" and keep and sent) or (stored and text == stored.text) then
     return
   end
   if text ~= "" then
     store().set_pending_you(v.id, text)
-  elseif tail and tail.author == "you" and not tail.committed and not c.dispatching then
+  elseif tail and tail.author == "you" and not tail.committed then
+    -- (also mid-reply: stream_start puts the agent turn after the turn in flight
+    -- before it sets `dispatching`, so a trailing "you" draft then is a new one)
     table.remove(c.turns)
     if #c.turns == 0 then
       c.comment = "" -- set_pending_you wrote the only turn here; store.turns must not revive it
