@@ -149,7 +149,12 @@ local function footer(v)
   end
   local config = require("obelus.config")
   local segs = {}
-  for _, k in ipairs({ { "send", "<CR>", "send" }, { "save", "<C-s>", "save" }, { "cycle", "<Tab>", "history" } }) do
+  for _, k in ipairs({
+    { "send", "<CR>", "send" },
+    { "save", "<C-s>", "save" },
+    { "cycle", "<Tab>", "history" },
+    { "pin", "<M-b>", "bottom" },
+  }) do
     segs[#segs + 1] = config.chat_hint(k[1], k[2], k[3])
   end
   for _, k in ipairs(v.opts.keys or {}) do
@@ -229,9 +234,14 @@ end
 -- keys run by a repaint (each progress tick while a reply streams) reach
 -- every vim.on_key listener with the history current, and a cursor plugin
 -- then re-reads the cursor.
-local function seat(v, content_row)
+local function text_rows(win)
+  return (vim.fn.getwininfo(win)[1] or {}).height or vim.api.nvim_win_get_height(win)
+end
+
+-- the seated view's topline and topfill: the last line at the window's bottom
+local function seated_top(v)
   local win, last = v.win, vim.api.nvim_buf_line_count(v.buf)
-  local h = (vim.fn.getwininfo(win)[1] or {}).height or vim.api.nvim_win_get_height(win)
+  local h = text_rows(win)
   -- the rows of lines `from`..last, without the rule (virt_lines above) of `from`
   local function rows(from)
     local fill = vim.api.nvim_win_text_height(win, { start_row = from - 1, end_row = from - 1 }).fill
@@ -242,16 +252,67 @@ local function seat(v, content_row)
     top = top - 1
   end
   local used, fill = rows(top)
-  vim.api.nvim_win_call(win, function()
+  return top, math.max(0, math.min(fill, h - used)) -- as much of the top line's rule as fits
+end
+
+local function seat(v, content_row)
+  local top, topfill = seated_top(v)
+  vim.api.nvim_win_call(v.win, function()
     vim.wo.scrolloff = 0
-    vim.fn.winrestview({
-      topline = top,
-      topfill = math.max(0, math.min(fill, h - used)), -- as much of the top line's rule as fits
-      lnum = content_row,
-      col = 0,
-      curswant = 0,
-    })
+    vim.fn.winrestview({ topline = top, topfill = topfill, lnum = content_row, col = 0, curswant = 0 })
   end)
+end
+
+-- keys.band_scroll from the box: the history half a page up (dir < 0) or down,
+-- never past the seated bottom, with no keys run (as seat) and the box keeping
+-- its cursor and mode. Up stops following the bottom; reaching it follows again.
+local function scroll(v, dir)
+  if not live(v) then
+    return
+  end
+  local win, last = v.win, vim.api.nvim_buf_line_count(v.buf)
+  local function rows(a, b)
+    return vim.api.nvim_win_text_height(win, { start_row = a - 1, end_row = b - 1 }).all
+  end
+  local h = text_rows(win)
+  local half = math.max(1, math.floor(h / 2))
+  local view = vim.api.nvim_win_call(win, vim.fn.winsaveview)
+  local from, stop = view.topline, seated_top(v)
+  local top = from
+  if dir < 0 then
+    while top > 1 and (top == from or rows(top - 1, from - 1) <= half) do
+      top = top - 1
+    end
+  else
+    while top < stop and (top == from or rows(from, top) <= half) do
+      top = top + 1
+    end
+  end
+  v.seating = true
+  if dir > 0 and top >= stop then
+    v.follow = true
+    pcall(seat, v, math.max(last - box_rows(v), 1))
+  else
+    v.follow = false
+    local bottom = top -- the last line shown whole from `top`
+    while bottom < last and rows(top, bottom + 1) <= h do
+      bottom = bottom + 1
+    end
+    local lnum = math.max(top, math.min(view.lnum, bottom, math.max(last - box_rows(v), 1)))
+    pcall(vim.api.nvim_win_call, win, function()
+      vim.fn.winrestview({ topline = top, topfill = 0, lnum = lnum, col = 0, curswant = 0 })
+    end)
+  end
+  v.seating = false
+  place_box(v)
+end
+
+-- keys.chat.pin: back to the bottom, followed again until the user scrolls up
+local function pin(v)
+  if live(v) then
+    v.follow = true
+    paint(v)
+  end
 end
 
 -- Neovim sends every wincmd direction from a float (the box) to the previous
@@ -382,7 +443,22 @@ local function map_keys(v, buf, box)
     bind("n", "close_esc", "<Esc>", function()
       focus(v, "history")
     end)
+    bind({ "n", "i" }, "pin", "<M-b>", function()
+      pin(v)
+    end)
+    -- read back while composing, as in the review panel's box
+    local bs = (config.options.keys or {}).band_scroll
+    for _, k in ipairs(type(bs) == "table" and { { bs.up, -1 }, { bs.down, 1 } } or {}) do
+      if k[1] then
+        vim.keymap.set({ "n", "i" }, k[1], function()
+          scroll(v, k[2])
+        end, o)
+      end
+    end
   else
+    bind("n", "pin", "<M-b>", function()
+      pin(v)
+    end)
     for _, k in ipairs({ { "cycle", "<Tab>" }, { "cycle_back", "<S-Tab>" } }) do
       bind("n", k[1], k[2], function()
         focus(v, "input")

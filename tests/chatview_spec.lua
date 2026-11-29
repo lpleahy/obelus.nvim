@@ -669,3 +669,89 @@ T.it("window moves: wincmd from the box leaves the view, wincmd into the view la
     T.eq(cur(), below, "box, wincmd j")
   end)
 end)
+
+local function long_chat(ctx, n)
+  local turns = {}
+  for i = 1, n do
+    turns[#turns + 1] = { author = "you", text = "invented question " .. i, turn_id = "q" .. i }
+    turns[#turns + 1] = { author = "agent", text = "invented answer " .. i .. " with a few more words in it" }
+  end
+  ctx.B.chats["s1"].turns = turns
+end
+
+local function topline(win)
+  return vim.api.nvim_win_call(win, vim.fn.winsaveview).topline
+end
+
+local function key(k, flags)
+  vim.api.nvim_feedkeys(vim.keycode(k), flags or "x", false)
+end
+
+-- (C) keys.band_scroll (<A-u>/<A-d>) in the reply box, as in the review panel's box
+T.it("(C) band_scroll in the reply box scrolls the history half a page; the box keeps its cursor", function()
+  with_chat(nil, function(ctx)
+    long_chat(ctx, 30)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box, hist = box_win(h), h.win()
+    vim.api.nvim_buf_set_lines(h.bufs().input, 0, -1, false, { "half typed" })
+    vim.api.nvim_win_set_cursor(box, { 1, 4 })
+    local seated = topline(hist)
+    T.ok(seated > 1, "the history is not taller than the window")
+    local half = math.floor(vim.fn.getwininfo(hist)[1].height / 2)
+    key("<A-u>")
+    local up = topline(hist)
+    T.ok(up < seated and up >= seated - half, "normal <A-u>: " .. seated .. " -> " .. up)
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.eq(vim.api.nvim_win_get_cursor(box), { 1, 4 })
+    local in_insert
+    vim.keymap.set("i", "<F9>", function()
+      in_insert = { vim.api.nvim_get_mode().mode, vim.api.nvim_get_current_win(), topline(hist) }
+    end, { buffer = h.bufs().input })
+    key("a<A-u><F9><Esc>") -- insert mode: scrolled, still inserting in the box, no text typed
+    T.eq(in_insert, { "i", box, in_insert[3] })
+    T.ok(in_insert[3] < up, "insert <A-u> did not scroll")
+    T.eq(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false), { "half typed" })
+    key("a<A-d><A-d><A-d><A-d><Esc>")
+    T.eq(topline(hist), seated, "<A-d> back down stops at the seated bottom")
+    T.eq(vim.api.nvim_get_current_win(), box)
+  end)
+end)
+
+-- (D) keys.chat.pin (<M-b>): back to the bottom, kept there while a reply streams
+T.it("(D) pin from the box and the history: to the bottom, kept there through the next delta", function()
+  with_chat(nil, function(ctx)
+    long_chat(ctx, 30)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box, hist = box_win(h), h.win()
+    local hbuf = h.bufs().history
+    local function at_bottom()
+      return vim.fn.getwininfo(hist)[1].botline >= vim.api.nvim_buf_line_count(hbuf)
+    end
+    h.set_draft("and for fibonacci?")
+    h.send()
+    local emit = ctx.B.sends[1].emit
+    emit({ type = "start" })
+    key("<A-u><A-u>")
+    local up = topline(hist)
+    emit({ type = "delta", text = ("streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.eq(topline(hist), up, "scrolled up, a delta moved the view")
+    key("<M-b>")
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.ok(at_bottom(), "pin from the box: not at the bottom")
+    emit({ type = "delta", text = ("more streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.ok(at_bottom(), "the pin did not survive the next delta")
+    -- from the history
+    key("<A-u><A-u>")
+    key("<Tab>")
+    T.eq(vim.api.nvim_get_current_win(), hist)
+    key("<M-b>")
+    T.eq(vim.api.nvim_get_current_win(), hist)
+    T.ok(at_bottom(), "pin from the history: not at the bottom")
+    emit({ type = "delta", text = ("last streamed words "):rep(30) })
+    require("obelus.chatview").refresh()
+    T.ok(at_bottom(), "the pin from the history did not survive the next delta")
+    emit({ type = "done" })
+  end)
+end)
