@@ -337,3 +337,51 @@ T.it("a markview on the runtimepath is never attached by a chat view; no corner 
     error(err, 0)
   end
 end)
+
+T.it("a failed turn puts its message back in the box; <CR> and send() retry it under the same turn_id", function()
+  with_chat(nil, function(ctx)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local input = h.bufs().input
+    vim.api.nvim_buf_set_lines(input, 0, -1, false, { "why two base cases?" })
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(input))
+    vim.api.nvim_feedkeys(vim.keycode("<CR>"), "x", false)
+    T.eq(#ctx.B.sends, 1)
+    T.eq(vim.api.nvim_buf_get_lines(input, 0, -1, false), { "" })
+    local id = ctx.B.sends[1].req.turn_id
+    ctx.B.sends[1].emit({ type = "error", message = "provider overloaded" })
+    T.eq(vim.api.nvim_buf_get_lines(input, 0, -1, false), { "why two base cases?" })
+    -- <CR> retries the same message under the same turn_id
+    vim.api.nvim_set_current_win(vim.fn.bufwinid(input))
+    vim.api.nvim_feedkeys(vim.keycode("<CR>"), "x", false)
+    T.eq(#ctx.B.sends, 2)
+    T.eq({ ctx.B.sends[2].req.turn_id, ctx.B.sends[2].req.text }, { id, "why two base cases?" })
+    ctx.B.sends[2].emit({ type = "error" })
+    T.eq(vim.api.nvim_buf_get_lines(input, 0, -1, false), { "why two base cases?" })
+    -- h.send() with no text: the box's draft, the same turn_id again
+    T.eq(h.send(), true)
+    T.eq(ctx.B.sends[3].req.turn_id, id)
+    ctx.B.sends[3].emit({ type = "delta", text = "Fibonacci needs both." })
+    ctx.B.sends[3].emit({ type = "done" })
+    T.eq(vim.api.nvim_buf_get_lines(input, 0, -1, false), { "" })
+    T.contains(history(h), "Fibonacci needs both.")
+    T.is_nil(require("obelus.store").pending_you_text(require("obelus.store").get("api:talk:chat:s1")))
+  end)
+end)
+
+T.it("a long error row wraps in the view, never cut at the window's width", function()
+  with_chat(nil, function(ctx)
+    local win = vsplit()
+    vim.api.nvim_win_set_width(win, 40)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    h.send("hello?")
+    local msg = "you are signed out: run the sign-in command in a terminal, follow the link it prints, "
+      .. "then come back and send again (TAIL-MARKER)"
+    ctx.B.sends[1].emit({ type = "error", message = msg })
+    local lines = vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false)
+    local joined = table.concat(vim.tbl_map(vim.trim, lines), " ")
+    T.contains(joined, "error: " .. msg)
+    for _, l in ipairs(lines) do
+      T.ok(vim.fn.strdisplaywidth(l) <= 40, "a history row is wider than the window: " .. l)
+    end
+  end)
+end)

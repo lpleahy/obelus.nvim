@@ -1704,15 +1704,16 @@ end
 -- api._meta_of): tool and notice lines, the latest thinking while no reply text
 -- has arrived, the error message. One line each, in the reply's meta colour,
 -- clipped to the width. Never turns: a send carries only the user's text.
-local function meta_lines(rows, list, inner)
+-- `wrapped` (opts.wrap_meta, only obelus.chatview passes it): a row wider than
+-- `inner` wraps onto more rows, like body text, instead of being cut (a single
+-- word wider than `inner` is left whole for the window's own wrap)
+local function meta_lines(rows, list, inner, wrapped)
   for _, text in ipairs(list) do
-    content_row(
-      rows,
-      true,
-      "ObelusReplyBar",
-      "ObelusReplyBg",
-      mark_role(clip_chunks({ { text, "ObelusReplyMeta" } }, inner), "meta")
-    )
+    for _, piece in ipairs(wrapped and wrap(text, inner) or { text }) do
+      local chunks = { { piece, "ObelusReplyMeta" } }
+      chunks = wrapped and chunks or clip_chunks(chunks, inner)
+      content_row(rows, true, "ObelusReplyBar", "ObelusReplyBg", mark_role(chunks, "meta"))
+    end
   end
 end
 
@@ -1947,8 +1948,9 @@ end
 ---@param comment table
 ---@param width integer full text width of the window
 ---opts.standalone (only obelus.chatview passes it): the first turn's header has
----no range label (a chat view's record is anchored to no lines).
----@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string, standalone?: boolean }
+---no range label (a chat view's record is anchored to no lines); opts.wrap_meta
+---(likewise): thinking, tool, notice and error rows wrap instead of being cut.
+---@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string, standalone?: boolean, wrap_meta?: boolean }
 function M.build(comment, width, opts)
   opts = opts or {}
   local store = require("obelus.store")
@@ -2021,14 +2023,14 @@ function M.build(comment, width, opts)
     -- trailing agent turn.
     local turn_live = live and (comment._stream_turn == t or (comment._stream_turn == nil and agent and i == #turns))
     if meta and t == meta_turn then
-      meta_lines(rows, meta_rows_of(meta, true), inner)
+      meta_lines(rows, meta_rows_of(meta, true), inner, opts.wrap_meta)
       if turn_live and meta.thinking then -- api._meta_of drops it once the reply has text
-        meta_lines(rows, thinking_lines(meta, inner), inner)
+        meta_lines(rows, thinking_lines(meta, inner), inner, opts.wrap_meta)
       end
     end
     body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, inner, turn_live, spinner)
     if meta and t == meta_turn then
-      meta_lines(rows, meta_rows_of(meta, false), inner)
+      meta_lines(rows, meta_rows_of(meta, false), inner, opts.wrap_meta)
     end
     ::continue::
   end
@@ -2080,7 +2082,7 @@ function M.build(comment, width, opts)
         "ObelusReplyBg",
         { { "agent ↩", "ObelusReplyHeader", role = "header" } }
       )
-      meta_lines(rows, list, inner)
+      meta_lines(rows, list, inner, opts.wrap_meta)
     end
   end
 

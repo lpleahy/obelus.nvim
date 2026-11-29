@@ -912,6 +912,24 @@ scenario("api_chat_events", function()
   C.settle()
 end)
 
+-- a failed turn: its message is back in the reply box (<CR> retries it under the
+-- same turn_id), and the long error wraps instead of being cut at the width
+scenario("api_chat_failed_retry", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = MEMO_CHAT }, { turn_events = true })
+  local h = open_chat("s1", right_split())
+  h.send("and for fibonacci?")
+  ctx.sends[1]({ type = "start" })
+  ctx.sends[1]({ type = "notice", text = "the provider asked to sign in again before it answers this chat" })
+  ctx.sends[1]({
+    type = "error",
+    message = "you are signed out: run the sign-in command in a terminal, follow the link it prints, "
+      .. "then come back here and send your message again",
+  })
+  C.settle()
+  assert(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false)[1] == "and for fibonacci?", "the box is empty")
+end)
+
 -- chat_sidebar's review chat and a chat view open at once, both streaming
 scenario("api_chat_beside_review", function()
   local ctx = fresh({ mode = "sidebar" })

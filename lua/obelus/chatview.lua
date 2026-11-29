@@ -256,6 +256,7 @@ local function send(v, text)
     vim.api.nvim_buf_set_lines(v.ibuf, 0, -1, false, { "" })
   end
   v.follow = true
+  v.awaiting = true -- until the send settles (see paint)
   require("obelus").chat_send(v.id, text, "send")
   paint(v)
   return true
@@ -382,6 +383,16 @@ function paint(v)
     return
   end
   open_box(v)
+  -- a send that settled without an answer (error, cancel, invalidation) left
+  -- its message as the record's draft, with its turn_id: back into the box, so
+  -- <CR> (or h.send()) retries it under the same turn_id
+  if v.awaiting and not c.dispatching then
+    v.awaiting = nil
+    local pend = store().pending_you_text(c)
+    if pend and pend ~= "" and buf_ok(v.ibuf) and box_text(v) == "" then
+      vim.api.nvim_buf_set_lines(v.ibuf, 0, -1, false, vim.split(pend, "\n"))
+    end
+  end
   local panel = require("obelus.panel")
   local width = vim.api.nvim_win_get_width(v.win)
   local lines, decos = {}, {}
@@ -401,6 +412,7 @@ function paint(v)
     live = require("obelus.jobs").live(c),
     spinner = require("obelus.progress").frame(),
     standalone = true,
+    wrap_meta = true, -- a long error or notice wraps, never cut at the width
   })
   local agent = v.opts.agent_name or M.LOOK.agent_name
   for _, row in ipairs(agent and rows or {}) do
