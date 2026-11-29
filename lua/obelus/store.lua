@@ -104,6 +104,9 @@ function M.get(id)
       return c
     end
   end
+  -- obelus.api: a chat view's record (standalone, never in M.comments, so never
+  -- in a list, count, batch, mention, band or the JSONL); nil unless one is open
+  return package.loaded["obelus.api"] and package.loaded["obelus.api"]._chat(id) or nil
 end
 
 -- The project thread: ONE persisted meta record (`meta = true`) holding the

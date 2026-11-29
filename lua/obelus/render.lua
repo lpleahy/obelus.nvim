@@ -360,6 +360,9 @@ function M.refresh_dynamic()
   if package.loaded["obelus.margin"] then
     package.loaded["obelus.margin"].refresh()
   end
+  if package.loaded["obelus.chatview"] then
+    package.loaded["obelus.chatview"].refresh() -- api.open_chat's views
+  end
 end
 
 -- Band height cap: max_height as an absolute line count (>=1), a fraction of the

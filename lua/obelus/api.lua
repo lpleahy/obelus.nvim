@@ -40,6 +40,7 @@ local CAPABILITIES = {
   -- a backend registered with turn_events = true may emit "thinking", "tool" and
   -- "notice", and an "error" with a short `message`: shown as display-only rows
   turn_events = true,
+  chat_view = true, -- api.open_chat{} and a backend's optional store.get_chat (:h obelus-api-chat)
 }
 M.capabilities = setmetatable({}, {
   __index = CAPABILITIES,
@@ -83,6 +84,12 @@ M.capabilities = setmetatable({}, {
 ---@field update fun(id: string, fields: { text: string }) edit the comment text (turns[1])
 ---@field delete fun(id: string)
 ---@field resolve fun(id: string, resolved: boolean)
+---@field get_chat? fun(id: string): obelus.api.Chat|nil a chat no buffer lines anchor (api.open_chat)
+
+---@class obelus.api.Chat what a backend's store.get_chat returns
+---@field id string|integer the backend's chat id
+---@field turns obelus.api.Turn[] the committed conversation, oldest first (may be empty)
+---@field closed? string set when the chat can take no more turns: the reason, one line
 
 ---@class obelus.api.TurnRequest
 ---@field id string the thread's backend id; the backend owns the history and replays it
@@ -131,6 +138,7 @@ local backends = {} ---@type table<string, table> name -> registration (with .ge
 local order = {} ---@type string[] registration order; first match wins
 local synced = {} ---@type table<integer, integer> bufnr -> generation it was listed under
 local inflight = {} ---@type table<string, table> record id -> its send state
+local chats = {} ---@type table<string, table> record id -> a chat view's record (api.open_chat)
 local gen_seq = 0
 local augroup
 
@@ -791,6 +799,9 @@ end
 -- so a nested registration they make is never touched by this.
 local function detach(name, old)
   local store = require("obelus.store")
+  if package.loaded["obelus.chatview"] then
+    package.loaded["obelus.chatview"]._on_detach(name) -- its views close: on_close(h, "backend")
+  end
   for i = #store.comments, 1, -1 do
     local c = store.comments[i]
     if c.backend == name and c._api_gen == old.gen then
@@ -808,6 +819,11 @@ local function detach(name, old)
   for id, m in pairs(meta) do
     if m.b == old then
       meta[id] = nil
+    end
+  end
+  for id, c in pairs(chats) do
+    if c.backend == name and c._api_gen == old.gen then
+      chats[id] = nil
     end
   end
 end
@@ -832,6 +848,7 @@ function M.register_backend(spec)
   need(type(spec.transport) == "table" and type(spec.transport.send) == "function", "transport.send must be a function")
   need(type(spec.schemes) == "table" and #spec.schemes > 0, "schemes must be a non-empty list")
   need(spec.turn_events == nil or type(spec.turn_events) == "boolean", "turn_events must be a boolean")
+  need(spec.store.get_chat == nil or type(spec.store.get_chat) == "function", "store.get_chat must be a function")
   for _, s in ipairs(spec.schemes) do
     need(require("obelus.claims").valid(s), "invalid scheme " .. vim.inspect(s) .. " (lowercase, [a-z][a-z0-9+.-]*)")
   end
@@ -904,6 +921,196 @@ function M.backends()
   return vim.deepcopy(order)
 end
 
+-- ── chat views (api.open_chat; the view is obelus.chatview) ────────────────────
+-- A backend chat is mirrored as a STANDALONE record: id "api:<backend>:chat:<id>",
+-- a pseudo file "obelus-chat://<backend>/<id>" no buffer has, no range. It is
+-- kept HERE, never in store.comments: store.get finds it (so chat_send, the
+-- send path above and the turn events work unchanged), but no list, count,
+-- batch, mention, band, quickfix or save ever walks it. It lives until its
+-- backend is replaced or unregistered: draft, a reply in flight and the
+-- display-only rows survive a closed view and a store reload.
+
+---@class obelus.api.ChatKey
+---@field [1] string lhs, e.g. ",a"
+---@field [2] fun(h: obelus.api.ChatHandle)
+---@field desc string shown in the reply box's hint footer when hints are on
+---@field mode? string|string[] default "n"
+
+---@class obelus.api.ChatOpts
+---@field backend string a registered backend whose store has get_chat
+---@field id string|integer the chat id
+---@field win integer the window the view takes (the caller made it: split, vsplit or float)
+---@field name? string history buffer name; the reply box gets name .. " · reply"
+---@field title? string winbar of a split, title of a bordered float
+---@field header? string[] dim lines above the turns
+---@field agent_name? string the agent turn header
+---@field keys? obelus.api.ChatKey[] buffer-local keys on the history and the reply box
+---@field focus? "input"|"history"|false default "input"
+---@field on_close? fun(h: obelus.api.ChatHandle, reason: "user"|"window"|"backend"|"replaced")
+
+---@class obelus.api.ChatHandle
+---@field valid fun(): boolean
+---@field win fun(): integer|nil
+---@field bufs fun(): { history: integer, input: integer|nil }
+---@field focus fun(where?: "input"|"history")
+---@field refresh fun(): boolean re-read get_chat and repaint; a reply in flight and the draft stay
+---@field set_header fun(lines: string[])
+---@field set_draft fun(text: string) put text in the reply box (not sent)
+---@field send fun(text?: string): boolean send the draft, or `text`, exactly like <CR>
+---@field close fun()
+
+local function chat_id(name, bid)
+  return "api:" .. name .. ":chat:" .. bid
+end
+
+-- A backend chat as a standalone record (nil if malformed). As to_record: every
+-- reported turn is committed; an empty conversation is allowed.
+local function to_chat(b, bid, chat)
+  if type(chat) ~= "table" then
+    return nil
+  end
+  local turns, agent_last = {}, nil
+  for _, turn in ipairs(type(chat.turns) == "table" and chat.turns or {}) do
+    if type(turn) == "table" and (turn.author == "you" or turn.author == "agent") and type(turn.text) == "string" then
+      turns[#turns + 1] = {
+        author = turn.author,
+        text = turn.text,
+        committed = true,
+        turn_id = type(turn.turn_id) == "string" and turn.turn_id ~= "" and turn.turn_id or nil,
+      }
+      if turn.author == "agent" then
+        agent_last = turn.text
+      end
+    end
+  end
+  return {
+    id = chat_id(b.name, bid),
+    standalone = true,
+    backend = b.name,
+    backend_id = bid,
+    file = "obelus-chat://" .. b.name .. "/" .. bid,
+    range = { sl = 1, el = 1 },
+    kind = "line",
+    selected_text = {},
+    comment = "", -- never a synthesized first turn (store.turns): the turns are the chat
+    turns = turns,
+    last_result = agent_last,
+    status = "open",
+    closed = field(chat.closed),
+    created_at = os.time(),
+    _api_status = "open",
+    _api_gen = b.gen,
+  }
+end
+
+-- store.get's fallback: the chat record with this id, or nil
+function M._chat(id)
+  return chats[id]
+end
+
+-- Read a chat from its backend (get_chat) into its record: the record with a
+-- reply in flight is kept (only `closed` follows); otherwise a fresh record
+-- replaces it, keeping the unsent draft unless the backend now stores that
+-- turn (matched by turn_id, never by text — as M.refresh). nil, reason on failure.
+local function sync_chat(b, bid)
+  local ok, chat = pcall(b.store.get_chat, bid)
+  if backends[b.name] ~= b then
+    return nil, "the " .. b.name .. " backend changed while reading the chat"
+  end
+  if not ok then
+    return nil, "the " .. b.name .. " backend could not read the chat"
+  end
+  if chat == nil then
+    return nil, "the " .. b.name .. " backend has no chat " .. bid
+  end
+  local rec = to_chat(b, bid, chat)
+  if not rec then
+    return nil, "the " .. b.name .. " backend gave a malformed chat"
+  end
+  local old = chats[rec.id]
+  if old and owner(old) == b and inflight[rec.id] and inflight[rec.id].c == old then
+    old.closed = rec.closed
+    return old
+  end
+  local d = old and owner(old) and draft_of(old)
+  if d and d.text ~= "" then
+    local submitted = d.turn_id and d._api_sent_text == d.text
+    local stored = false
+    for _, t in ipairs(submitted and rec.turns or {}) do
+      stored = stored or (t.author == "you" and t.turn_id == d.turn_id)
+    end
+    if not stored then
+      rec.turns[#rec.turns + 1] =
+        { author = "you", text = d.text, turn_id = d.turn_id, _api_sent_text = d._api_sent_text }
+    end
+  end
+  chats[rec.id] = rec
+  return rec
+end
+
+---Re-read an open chat's record from its backend (obelus.chatview's refresh).
+---@param id string the record id
+---@return table|nil record, string? reason
+function M._sync_chat(id)
+  local c = chats[id]
+  local b = owner(c)
+  if not b then
+    return nil, "its backend is gone"
+  end
+  return sync_chat(b, c.backend_id)
+end
+
+---Open a backend's chat in the caller's window `opts.win`. See :h obelus-api-chat.
+---@param opts obelus.api.ChatOpts
+---@return obelus.api.ChatHandle|nil handle, string? reason
+function M.open_chat(opts)
+  if type(opts) ~= "table" then
+    return nil, "open_chat: opts must be a table"
+  end
+  local b = type(opts.backend) == "string" and backends[opts.backend] or nil
+  if not b then
+    return nil, "open_chat: no backend named " .. tostring(opts.backend) .. " is registered"
+  end
+  if type(b.store.get_chat) ~= "function" then
+    return nil, "open_chat: the " .. b.name .. " backend has no store.get_chat"
+  end
+  if type(opts.id) ~= "string" and type(opts.id) ~= "number" then
+    return nil, "open_chat: id must be a string or a number"
+  end
+  if type(opts.win) ~= "number" or not vim.api.nvim_win_is_valid(opts.win) then
+    return nil, "open_chat: win must be a valid window"
+  end
+  for _, k in ipairs({ "name", "title", "agent_name" }) do
+    if opts[k] ~= nil and type(opts[k]) ~= "string" then
+      return nil, "open_chat: " .. k .. " must be a string"
+    end
+  end
+  if opts.header ~= nil and type(opts.header) ~= "table" then
+    return nil, "open_chat: header must be a list of strings"
+  end
+  if opts.on_close ~= nil and type(opts.on_close) ~= "function" then
+    return nil, "open_chat: on_close must be a function"
+  end
+  for _, k in ipairs(type(opts.keys) == "table" and opts.keys or {}) do
+    if type(k) ~= "table" or type(k[1]) ~= "string" or type(k[2]) ~= "function" then
+      return nil, "open_chat: each key must be { lhs, fn, desc = … }"
+    end
+  end
+  if opts.keys ~= nil and type(opts.keys) ~= "table" then
+    return nil, "open_chat: keys must be a list"
+  end
+  local bid = tostring(opts.id)
+  local c = chats[chat_id(b.name, bid)]
+  if not (c and owner(c) == b) then -- a chat already in memory reopens as it is
+    local why
+    c, why = sync_chat(b, bid)
+    if not c then
+      return nil, "open_chat: " .. why
+    end
+  end
+  return require("obelus.chatview").open(c.id, opts)
+end
+
 -- ── store hooks (called from obelus.store) ────────────────────────────────────
 
 -- store.load, after the JSONL replaced the in-memory list: every mirror and its
@@ -921,6 +1128,9 @@ function M._on_reload()
     if backends[name] then
       refresh_loaded(name, backends[name])
     end
+  end
+  if package.loaded["obelus.chatview"] then
+    package.loaded["obelus.chatview"]._on_reload() -- open chat views read get_chat again
   end
 end
 

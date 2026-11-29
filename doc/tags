@@ -41,6 +41,7 @@
 obelus	obelus.txt	/*obelus*
 obelus-api	obelus.txt	/*obelus-api*
 obelus-api-approve	obelus.txt	/*obelus-api-approve*
+obelus-api-chat	obelus.txt	/*obelus-api-chat*
 obelus-api-extension	obelus.txt	/*obelus-api-extension*
 obelus-api-turns	obelus.txt	/*obelus-api-turns*
 obelus-ask	obelus.txt	/*obelus-ask*
@@ -105,6 +106,7 @@ obelus.api.backends()	obelus.txt	/*obelus.api.backends()*
 obelus.api.capabilities	obelus.txt	/*obelus.api.capabilities*
 obelus.api.claim_schemes()	obelus.txt	/*obelus.api.claim_schemes()*
 obelus.api.claimed_schemes()	obelus.txt	/*obelus.api.claimed_schemes()*
+obelus.api.open_chat()	obelus.txt	/*obelus.api.open_chat()*
 obelus.api.refresh()	obelus.txt	/*obelus.api.refresh()*
 obelus.api.register_backend()	obelus.txt	/*obelus.api.register_backend()*
 obelus.api.unregister_backend()	obelus.txt	/*obelus.api.unregister_backend()*

@@ -1507,6 +1507,8 @@ api.capabilities                                   *obelus.api.capabilities*
                            may emit "thinking", "tool", "notice" and an
                            "error" with a `message`; see
                            |obelus-api-turn-events|.
+      chat_view            |obelus.api.open_chat()| and a store's
+                           optional `get_chat`; see |obelus-api-chat|.
 
 api.register_backend({spec})                   *obelus.api.register_backend()*
     Register a backend. Registering a name again REPLACES it: the old
@@ -1531,6 +1533,7 @@ api.register_backend({spec})                   *obelus.api.register_backend()*
         update(id, { text })  edit the comment text (the first turn)
         delete(id)
         resolve(id, resolved) resolved = true resolves, false reopens
+        get_chat(id)          optional: -> Chat|nil, for |obelus-api-chat|
         Any of them may throw to refuse; obelus then keeps the thread as
         the backend has it and shows a fixed message.
       transport  { send }:
@@ -1742,6 +1745,44 @@ api.backend_for({bufnr?})                         *obelus.api.backend_for()*
 api.refresh({bufnr?})                                 *obelus.api.refresh()*
     Re-read the buffer's threads with `list()` and repaint. Threads with a
     reply in flight keep their state; local drafts are kept.
+
+api.open_chat({opts})                               *obelus.api.open_chat()*
+                                                           *obelus-api-chat*
+    Show a backend's chat, a conversation no buffer lines anchor, in a
+    window YOU made (split, vsplit or float). Returns a handle, or nil and a
+    one-line reason. The store's `get_chat(id)` returns { id, turns, closed? }:
+    `turns` as a Thread's (committed, may be empty); `closed`, one line, when
+    the chat takes no more turns (the reason shows and sends are refused).
+    `opts`:
+      backend, id   a registered backend with `get_chat`, and the chat id
+      win           the window the view takes; obelus owns the two buffers
+      name?         the history buffer's name ("<name> · reply" for the box)
+      title?        a split's winbar, a bordered float's title
+      header?       dim lines above the turns
+      agent_name?   the agent turns' header (default "agent ↩")
+      keys?         { { lhs, fn(handle), desc = "…", mode? }, … } mapped on
+                    both buffers; `desc` shows in the hint footer
+      focus?        "input" (default), "history" or false
+      on_close?     fun(handle, reason): "user" (`close()`, `q`), "window"
+                    (you closed the window), "backend" (unregistered or
+                    replaced) or "replaced" (another chat took the window)
+    The handle: `valid()`, `win()`, `bufs()` -> { history, input },
+    `focus(where?)`, `refresh()` (read `get_chat` again; a reply in flight
+    and the draft stay), `set_header(lines)`, `set_draft(text)`,
+    `send(text?)` (the draft, or `text`, as <CR> does) and `close()`.
+    Sends go through `transport.send` exactly as a thread's, and turn
+    events show as on a thread. |obelus-config-keys.chat| applies in the
+    reply box (<CR> sends from normal mode). After a failed turn its
+    message is back in the box and shows in the history as a draft: <CR> or
+    `send()` retries it under the same `turn_id`. A chat that opens with a
+    stored unanswered message offers it in the box; sending it asks for its
+    answer under its own `turn_id`. Closing the view keeps a pending
+    message. Error and notice rows wrap; none is cut at the width. The view's
+    record is never in the review list, quickfix, counts, batches, mentions
+    or the JSONL. `close()` closes your window; the draft and a reply in
+    flight stay in memory, and opening the same chat again (any window)
+    shows them. A store reload re-reads every open chat. Unregistering the
+    backend closes its views.
 
 api.approve({opts})                                   *obelus.api.approve()*
                                                         *obelus-api-approve*
