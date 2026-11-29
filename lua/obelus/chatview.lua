@@ -209,11 +209,61 @@ end
 
 local paint, finish
 
+-- Only a changed box is re-placed: until the next redraw after
+-- nvim_win_set_config, getwininfo() puts the box one parent offset too far
+-- right, and a cursor plugin reading it then (smear-cursor) jumps there.
 local function place_box(v)
   if win_ok(v.iwin) and live(v) then
-    pcall(vim.api.nvim_win_set_config, v.iwin, box_cfg(v))
+    local cfg = box_cfg(v)
+    if v.placed and v.placed.win == v.iwin and vim.deep_equal(v.placed.cfg, cfg) then
+      return
+    end
+    if pcall(vim.api.nvim_win_set_config, v.iwin, cfg) then
+      v.placed = { win = v.iwin, cfg = cfg }
+    end
   end
 end
+
+-- Pin the history's last line to the window's bottom and park the cursor on
+-- `content_row`, as panel._seat_bottom's `normal! zb` does, but with no keys:
+-- keys run by a repaint (each progress tick while a reply streams) reach
+-- every vim.on_key listener with the history current, and a cursor plugin
+-- then re-reads the cursor.
+local function seat(v, content_row)
+  local win, last = v.win, vim.api.nvim_buf_line_count(v.buf)
+  local h = (vim.fn.getwininfo(win)[1] or {}).height or vim.api.nvim_win_get_height(win)
+  -- the rows of lines `from`..last, without the rule (virt_lines above) of `from`
+  local function rows(from)
+    local fill = vim.api.nvim_win_text_height(win, { start_row = from - 1, end_row = from - 1 }).fill
+    return vim.api.nvim_win_text_height(win, { start_row = from - 1, end_row = last - 1 }).all - fill, fill
+  end
+  local top = last
+  while top > 1 and rows(top - 1) <= h do
+    top = top - 1
+  end
+  local used, fill = rows(top)
+  vim.api.nvim_win_call(win, function()
+    vim.wo.scrolloff = 0
+    vim.fn.winrestview({
+      topline = top,
+      topfill = math.max(0, math.min(fill, h - used)), -- as much of the top line's rule as fits
+      lnum = content_row,
+      col = 0,
+      curswant = 0,
+    })
+  end)
+end
+
+-- Neovim sends every wincmd direction from a float (the box) to the previous
+-- window (window.c: win_horz_neighbor, win_vert_neighbor). The box makes that
+-- the window outside the view the user came from, not the history under it.
+local function note_outside(v, w)
+  if win_ok(w) and w ~= v.win and w ~= v.iwin and not is_float(w) then
+    v.outside = w
+  end
+end
+
+local by_mouse = false -- the last key was a mouse key (vim.on_key, set on the first open)
 
 local function focus(v, where)
   if not live(v) then
@@ -221,7 +271,9 @@ local function focus(v, where)
   end
   if where == "history" or not win_ok(v.iwin) then
     pcall(vim.cmd, "stopinsert")
+    v.to_history = true -- the history's WinEnter does not send this on to the box
     vim.api.nvim_set_current_win(v.win)
+    v.to_history = nil
     local last = math.max(vim.api.nvim_buf_line_count(v.buf) - box_rows(v), 1)
     if vim.api.nvim_win_get_cursor(v.win)[1] > last then
       pcall(vim.api.nvim_win_set_cursor, v.win, { last, 0 })
@@ -400,6 +452,24 @@ local function open_box(v)
     end,
   })
   local iwin = v.iwin
+  vim.api.nvim_create_autocmd("WinEnter", {
+    group = v.group,
+    buffer = buf,
+    callback = function()
+      if vim.api.nvim_get_current_win() ~= iwin or not live(v) then
+        return
+      end
+      local from = vim.fn.win_getid(vim.fn.winnr("#"))
+      note_outside(v, from)
+      local o = v.outside
+      if from ~= o and win_ok(o) and vim.api.nvim_win_get_tabpage(o) == vim.api.nvim_get_current_tabpage() then
+        -- entered from the history (Tab, a click): the previous window becomes
+        -- the outside one, so a direction from the box goes there
+        vim.cmd("noautocmd call win_gotoid(" .. o .. ")")
+        vim.cmd("noautocmd call win_gotoid(" .. iwin .. ")")
+      end
+    end,
+  })
   vim.api.nvim_create_autocmd("WinClosed", {
     group = v.group,
     pattern = tostring(iwin),
@@ -484,7 +554,7 @@ function paint(v)
   panel._decorate(decos, v.buf, v.win)
   if v.follow then
     v.seating = true
-    panel._seat_bottom(v.win, v.buf, { content_row = math.max(#lines - br, 1) })
+    pcall(seat, v, math.max(#lines - br, 1))
     v.seating = false
   end
   place_box(v)
@@ -638,6 +708,9 @@ function M.open(id, opts)
         end
       end,
     })
+    vim.on_key(function(key)
+      by_mouse = key:byte(1) == 0x80 and vim.fn.keytrans(key):find("Mouse", 1, true) ~= nil
+    end, vim.api.nvim_create_namespace("obelus_chatview_mouse"))
   end
   local win = opts.win
   local v = view_of(function(x)
@@ -700,9 +773,31 @@ function M.open(id, opts)
         finish(v, "window", false)
       end,
     })
+    -- entered from outside the view (a wincmd direction, any key): on to the
+    -- box; a mouse click and focus("history") (Tab) stay in the history
+    vim.api.nvim_create_autocmd("WinEnter", {
+      group = v.group,
+      buffer = buf,
+      nested = true, -- the box's own WinEnter runs too
+      callback = function()
+        if vim.api.nvim_get_current_win() ~= v.win or not live(v) then
+          return
+        end
+        local from = vim.fn.win_getid(vim.fn.winnr("#"))
+        if from == v.iwin or from == v.win then
+          return
+        end
+        note_outside(v, from)
+        if not (v.to_history or by_mouse) and win_ok(v.iwin) then
+          focus(v, "input")
+        end
+      end,
+    })
   end
   apply_window(v)
   v.follow = true
+  local cur = vim.api.nvim_get_current_win()
+  note_outside(v, (cur == v.win or cur == v.iwin) and vim.fn.win_getid(vim.fn.winnr("#")) or cur)
   paint(v)
   local where = opts.focus == nil and "input" or opts.focus
   if where then

@@ -1772,7 +1772,12 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     `send(text?)` (the draft, or `text`, as <CR> does) and `close()`.
     Sends go through `transport.send` exactly as a thread's, and turn
     events show as on a thread. |obelus-config-keys.chat| applies in the
-    reply box (<CR> sends from normal mode). After a failed turn its
+    reply box (<CR> sends from normal mode). Moving into the view from
+    another window (`:wincmd` h, j, k or l, whatever key runs it) lands in
+    the reply box; a mouse click, <Tab> and `focus("history")` still reach
+    the history. Moving out of the reply box goes to the window outside the
+    view you came from: Neovim moves out of a floating window to the
+    previous window, in any direction. After a failed turn its
     message is back in the box and shows in the history as a draft: <CR> or
     `send()` retries it under the same `turn_id`. A chat that opens with a
     stored unanswered message offers it in the box; sending it asks for its

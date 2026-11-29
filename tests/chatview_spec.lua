@@ -556,3 +556,116 @@ T.it("Q2h: a draft saved mid-reply and emptied does not eclipse the turn that th
     T.eq(ctx.B.sends[2].req.turn_id, ctx.B.sends[1].req.turn_id)
   end)
 end)
+
+-- A cursor plugin (smear-cursor.nvim) re-reads the cursor on every vim.on_key
+-- and window event. A repaint while a reply streams (each progress tick) must
+-- give it none, with the cursor in the box (it is not the history's filetype).
+T.it("a streaming reply repaints with no keys and no window change; the history still follows the bottom", function()
+  with_chat(nil, function(ctx)
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
+    local box = box_win(h)
+    T.eq(vim.api.nvim_get_current_win(), box)
+    h.set_draft("and for fibonacci?")
+    T.eq(h.send(), true)
+    local emit = ctx.B.sends[1].emit
+    emit({ type = "start" })
+    local seen = {}
+    local ns = vim.api.nvim_create_namespace("chatview_spec_on_key")
+    vim.on_key(function(k)
+      seen[#seen + 1] = vim.fn.keytrans(k)
+    end, ns)
+    local g = vim.api.nvim_create_augroup("chatview_spec_probe", { clear = true })
+    vim.api.nvim_create_autocmd({ "WinEnter", "WinLeave", "BufEnter", "BufLeave" }, {
+      group = g,
+      callback = function(a)
+        seen[#seen + 1] = a.event
+      end,
+    })
+    local cursor = vim.api.nvim_win_get_cursor(box)
+    local ok, err = pcall(function()
+      for i = 1, 40 do
+        emit({ type = "delta", text = "word" .. i .. " " })
+        require("obelus.chatview").refresh() -- the progress tick
+      end
+    end)
+    vim.on_key(nil, ns)
+    vim.api.nvim_del_augroup_by_id(g)
+    if not ok then
+      error(err, 0)
+    end
+    T.eq(seen, {}, "keys or window events during the repaints")
+    T.eq(vim.api.nvim_get_current_win(), box)
+    T.eq(vim.api.nvim_win_get_cursor(box), cursor)
+    local hist = h.win()
+    T.eq(vim.fn.getwininfo(hist)[1].botline, vim.api.nvim_buf_line_count(h.bufs().history), "not seated")
+    emit({ type = "done" })
+    T.contains(history(h), "word40")
+  end)
+end)
+
+T.it("a repaint leaves an unchanged reply box in place (getwininfo stays right until the next redraw)", function()
+  with_chat(nil, function(ctx)
+    vim.cmd("rightbelow vsplit") -- not at column 1: a re-placed box then reads one window offset too far right
+    local h = api.open_chat({ backend = "talk", id = "s1", win = vim.api.nvim_get_current_win() })
+    local box = box_win(h)
+    h.set_draft("and for fibonacci?")
+    h.send()
+    ctx.B.sends[1].emit({ type = "start" })
+    require("obelus.chatview").refresh()
+    vim.cmd("redraw")
+    local pos = { vim.fn.getwininfo(box)[1].winrow, vim.fn.getwininfo(box)[1].wincol }
+    for _ = 1, 3 do
+      require("obelus.chatview").refresh()
+    end
+    T.eq({ vim.fn.getwininfo(box)[1].winrow, vim.fn.getwininfo(box)[1].wincol }, pos)
+    ctx.B.sends[1].emit({ type = "delta", text = "Two base cases." })
+    ctx.B.sends[1].emit({ type = "done" })
+  end)
+end)
+
+-- Neovim sends every wincmd direction from a float to the previous window and
+-- never moves into one; the view routes both, for any key that runs wincmd.
+T.it("window moves: wincmd from the box leaves the view, wincmd into the view lands in the box", function()
+  with_chat(nil, function()
+    local cur = vim.api.nvim_get_current_win
+    local function key(k)
+      vim.api.nvim_feedkeys(vim.keycode(k), "x", false)
+    end
+    local plan = cur()
+    vim.cmd("rightbelow vsplit")
+    local win = cur()
+    local h = api.open_chat({ backend = "talk", id = "s1", win = win })
+    local box = box_win(h)
+    T.eq(cur(), box, "open")
+    vim.cmd("wincmd h")
+    T.eq(cur(), plan, "box, wincmd h")
+    vim.cmd("wincmd l")
+    T.eq(cur(), box, "plan, wincmd l")
+    key("<Tab>")
+    T.eq(cur(), win, "box, Tab")
+    vim.cmd("wincmd h")
+    T.eq(cur(), plan, "history, wincmd h")
+    vim.cmd("wincmd l")
+    T.eq(cur(), box, "plan, wincmd l (left from the history)")
+    key("<S-Tab>")
+    T.eq(cur(), win, "box, S-Tab")
+    key("<S-Tab>")
+    T.eq(cur(), box, "history, S-Tab")
+    key("<Tab>")
+    key("<Tab>")
+    T.eq(cur(), box, "history, Tab")
+    vim.cmd("wincmd h")
+    T.eq(cur(), plan, "box entered by Tab, wincmd h")
+    h.focus("history")
+    T.eq(cur(), win, "focus('history') from outside stays in the history")
+    -- a window below the view: the same by j and k
+    vim.cmd("wincmd l")
+    vim.cmd("belowright split")
+    local below = cur()
+    vim.api.nvim_win_set_buf(below, vim.api.nvim_create_buf(false, true))
+    vim.cmd("wincmd k")
+    T.eq(cur(), box, "below, wincmd k")
+    vim.cmd("wincmd j")
+    T.eq(cur(), below, "box, wincmd j")
+  end)
+end)
