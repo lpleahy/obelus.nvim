@@ -253,8 +253,10 @@ T.it("an open api.open_chat view and its reply box pick the plain look up live",
       local seen = {}
       for _, m in ipairs(vim.api.nvim_buf_get_extmarks(hist, -1, 0, -1, { details = true })) do
         local d = m[4]
-        if d.hl_group then
-          seen[d.hl_group] = true
+        for _, g in ipairs({ d.hl_group or false, d.line_hl_group or false }) do
+          if g then
+            seen[g] = true
+          end
         end
         for _, vl in ipairs(d.virt_lines or {}) do
           for _, chunk in ipairs(vl) do
@@ -423,6 +425,299 @@ T.it("colours follow links and @group parents as Neovim does in a window with no
       T.eq(hl("ObelusBorder").fg, want, name)
     end
   end)
+end)
+
+-- theme_hl() itself, without color()'s pcall around it
+local PREAMBLE = [[
+  local function upvalue(fn, want)
+    for i = 1, 100 do
+      local name, value = debug.getupvalue(fn, i)
+      if name == want or not name then
+        return assert(value, want)
+      end
+    end
+  end
+  local color = upvalue(upvalue(require("obelus.thread").palette, "resolve_palette"), "color")
+  local reader = upvalue(color, "theme_hl")
+]]
+local reader = assert(loadstring(PREAMBLE .. "return reader"))()
+
+local function native(name)
+  return vim.api.nvim_get_hl(0, { name = name, link = false })
+end
+
+-- Run Lua in a child Neovim (highlight groups can never be deleted, and only a new
+-- process has a first setup()); returns what the script's result(value) was given.
+local function in_child(body)
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local script, out = dir .. "/child.lua", dir .. "/out.json"
+  local repo = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
+  local head = ("dofile(%q)('plain_look_spec child')\n"):format(repo .. "/tests/xdg_guard.lua")
+  head = head .. ("local dir, out = %q, %q\nvim.opt.rtp:prepend(%q)\n"):format(dir, out, repo)
+  head = head .. "local function result(v) vim.fn.writefile({ vim.json.encode(v) }, out) end\n"
+  vim.fn.writefile(vim.split(head .. PREAMBLE .. body, "\n"), script)
+  local res = vim
+    .system({ vim.v.progpath, "--headless", "-n", "-u", "NONE", "-i", "NONE", "--noplugin", "-l", script }, { cwd = dir })
+    :wait(30000)
+  T.eq(res.code, 0, (res.stderr or "") .. (res.stdout or ""))
+  return vim.json.decode(table.concat(vim.fn.readfile(out), "\n"))
+end
+
+T.it("setup and both toggles read each group on a deep accent's path once, and never the full table", function()
+  local rows = in_child([==[
+    local api, get, cmd = vim.api, vim.api.nvim_get_hl, vim.api.nvim_cmd
+    local n
+    local function count(kind)
+      n[kind] = n[kind] + 1
+      if n.single + n.full > 5000 then
+        error("too many reads") -- doubling work must fail here, not hang
+      end
+    end
+    api.nvim_get_hl = function(ns, o)
+      count((o.name or o.id) and "single" or "full")
+      return get(ns, o)
+    end
+    api.nvim_cmd = function(c, o)
+      if c.cmd == "highlight" then
+        count("query")
+      end
+      return cmd(c, o)
+    end
+    api.nvim_set_hl(0, "Keyword", { fg = 0xabcdef })
+    api.nvim_set_hl(0, "@deep", { fg = 0x123456 })
+    -- 200 levels do not fit in a name of nvim's 200 bytes: 100 links take turns with 100 parents
+    for i = 1, 100 do
+      api.nvim_set_hl(0, "@mix" .. i, { link = i == 100 and "@deep" or "@mix" .. (i + 1) .. ".u" })
+    end
+    local rows = {}
+    for _, case in ipairs({
+      { 0, "@deep" },
+      { 1, "@deep" .. (".unset"):rep(1) },
+      { 5, "@deep" .. (".unset"):rep(5) },
+      { 15, "@deep" .. (".unset"):rep(15) },
+      { 50, "@deep" .. (".u"):rep(50) },
+      { 200, "@mix1.u" },
+      { 200, "@deep" .. (".unset"):rep(200) }, -- 1205 bytes: nvim refuses the name
+    }) do
+      local depth, accent = case[1], case[2]
+      package.loaded["obelus"] = nil -- a first setup() each time
+      require("obelus.config").ui = {}
+      local row = { depth = depth, bytes = #accent, runs = {} }
+      for _, run in ipairs({ "setup", "on", "off" }) do
+        n = { single = 0, full = 0, query = 0 }
+        local ok, err = true, nil
+        if run == "setup" then
+          ok, err = pcall(require("obelus").setup, {
+            root = dir,
+            persist = { backend = "data", auto = false },
+            render = { transparent = false, colors = { accent = accent } },
+            keys = false,
+          })
+        else
+          ok, err = pcall(vim.cmd, "ObelusTransparent " .. run)
+        end
+        local got = n
+        got.error = not ok and tostring(err) or nil
+        n = { single = 0, full = 0, query = 0 }
+        got.run, got.fg = run, get(0, { name = "ObelusBorder", link = false }).fg
+        row.runs[#row.runs + 1] = got
+      end
+      -- what nvim says, read last: its own read creates the groups it names
+      local ok, want = pcall(get, 0, { name = accent, link = false })
+      row.want = ok and want.fg or 0xabcdef
+      rows[#rows + 1] = row
+    end
+    result(rows)
+  ]==])
+  T.eq(#rows, 7)
+  for _, row in ipairs(rows) do
+    for i, r in ipairs(row.runs) do
+      local what = ("%s, depth %d, %d bytes"):format(r.run, row.depth, row.bytes)
+      T.eq(r.fg, row.want, what)
+      T.eq(r.full, 0, "full-table reads: " .. what)
+      -- a derivation resolves the accent twice (the palette, markview's twins), one
+      -- read and one query at most per level; past nvim's 100 steps the walk ends,
+      -- and an accent with no colour costs one more read, of Keyword, each time
+      local least = rows[1].runs[i]
+      local levels = row.bytes > 200 and 0 or math.min(row.depth, 100)
+      local fallback = row.want == 0xabcdef and 2 or 0
+      T.ok(r.single <= least.single + 2 * levels + fallback, ("%d reads: %s"):format(r.single, what))
+      T.ok(r.query <= least.query + 2 * levels, ("%d queries: %s"):format(r.query, what))
+      if levels > 0 and levels < 100 then
+        T.eq(r.single, least.single + 2 * levels, "the reads grow in line with the depth: " .. what)
+      end
+      T.is_nil(r.error, what)
+    end
+  end
+  T.eq(rows[4].want, 0x123456, "fifteen levels have their colour")
+  T.eq(rows[5].want, 0x123456, "fifty levels too")
+end)
+
+T.it("a chain of 99, 100, 101 or 105 links gives the colour Neovim gives", function()
+  with_theme(function()
+    vim.api.nvim_set_hl(0, "PlainLookLeaf", { fg = 0x123456 })
+    for i = 1, 105 do
+      vim.api.nvim_set_hl(
+        0,
+        "PlainLookChain" .. i,
+        { link = i == 1 and "PlainLookLeaf" or "PlainLookChain" .. (i - 1) }
+      )
+    end
+    for _, links in ipairs({ 99, 100, 101, 105 }) do
+      local name = "PlainLookChain" .. links
+      T.eq(reader(name), native(name), name)
+      T.eq(native(name).fg, links <= 100 and 0x123456 or nil, "nvim follows 100 links: " .. name)
+      fresh({ render = { colors = { accent = name } } })
+      local fallback = hl("Keyword").fg or hl("Statement").fg or hl("Special").fg or 0xbb9af7
+      T.eq(hl("ObelusBorder").fg, native(name).fg or fallback, name)
+    end
+  end)
+end)
+
+T.it("link, self and parent/link loops end inside the reader, where Neovim's 100 steps end", function()
+  local set = vim.api.nvim_set_hl
+  set(0, "PlainLookSelf", { link = "PlainLookSelf" })
+  set(0, "@plainloop", { link = "@plainloop.child" })
+  set(0, "@plainlong", { link = "@plainlong.a.b.c" })
+  -- a link made over a colour keeps the colour, so where a loop ends shows
+  for i = 1, 3 do
+    vim.cmd(("highlight PlainLookLoop%d guifg=#00000%d"):format(i, i))
+  end
+  for i = 1, 3 do
+    vim.cmd(("highlight! link PlainLookLoop%d PlainLookLoop%d"):format(i, i % 3 + 1))
+  end
+  set(0, "PlainLookIntoLoop", { link = "plainlookLOOP2" }) -- group names ignore case
+  T.ok(native("PlainLookLoop1").fg, "nvim gives a loop's leftover colour")
+  for _, name in ipairs({
+    "PlainLookSelf",
+    "@plainloop",
+    "@plainloop.child",
+    "@plainloop.child.deeper",
+    "@plainlong",
+    "@plainlong.a.b",
+    "PlainLookLoop1",
+    "PlainLookLoop2",
+    "PLAINLOOKloop3",
+    "PlainLookIntoLoop",
+  }) do
+    local get, reads = vim.api.nvim_get_hl, {}
+    vim.api.nvim_get_hl = function(ns, o)
+      local key = o.name and o.name:upper() or "the full table"
+      reads[key] = (reads[key] or 0) + 1
+      return get(ns, o)
+    end
+    local ok, got = pcall(reader, name)
+    vim.api.nvim_get_hl = get
+    T.ok(ok, name .. ": " .. tostring(got))
+    T.eq(got, native(name), name)
+    for group, times in pairs(reads) do
+      T.eq(times, 1, name .. " reads " .. group)
+    end
+  end
+end)
+
+T.it("an unset or cleared @a.b takes @a's colour, one set to {} does not; no read makes a group", function()
+  local set = vim.api.nvim_set_hl
+  set(0, "@plainkind", { fg = 0x112233, bold = true })
+  set(0, "@plainkind.set", {})
+  set(0, "@plainkind.cleared", { fg = 0x445566 })
+  vim.cmd("highlight clear @plainkind.cleared")
+  vim.cmd("highlight @plainkind.was guifg=#445566") -- in the full table as {}, like .set
+  vim.cmd("highlight clear @plainkind.was")
+  set(0, "@plainkind.cterm", { ctermfg = 3 })
+  local names = {}
+  for _, kind in ipairs({ "set", "cleared", "was", "cterm", "unset" }) do
+    vim.list_extend(names, { "@plainkind." .. kind, "@plainkind." .. kind .. ".lua", "@PlainKind." .. kind .. ".Lua" })
+  end
+  vim.list_extend(names, { "PlainLookNoSuchGroup", "@", "@.plain", "@plainkind." })
+  names[#names + 1] = "@plainkind." .. ("a"):rep(189) -- 200 bytes, the longest name nvim takes
+  local before, got = vim.api.nvim_get_hl(0, {}), {}
+  -- the full table leaves out a group that was made but never set; ids are given
+  -- out in order, so two new ones are neighbours only if nothing was made between
+  local id = vim.api.nvim_get_hl_id_by_name("PlainLookIdBefore")
+  for i, name in ipairs(names) do
+    got[i] = reader(name)
+  end
+  T.eq(vim.api.nvim_get_hl_id_by_name("PlainLookIdAfter"), id + 1, "reading made a group")
+  T.eq(vim.api.nvim_get_hl(0, {}), before, "reading changed a group")
+  for i, name in ipairs(names) do
+    T.eq(got[i], native(name), name)
+  end
+  T.eq(reader("@plainkind.was.lua").fg, 0x112233)
+  T.is_nil(next(reader("@plainkind.set.lua")))
+  -- nvim refuses these names (E1249, E5248), so their parent gives them nothing
+  T.is_nil(next(reader("@plainkind." .. ("b"):rep(190))), "201 bytes")
+  T.is_nil(next(reader("@plainkind.b c")), "a space")
+end)
+
+T.it("each derivation reads the theme again: a group changed in between shows its new colour", function()
+  with_theme(function()
+    vim.api.nvim_set_hl(0, "@plainchange", { fg = 0x111111 })
+    vim.api.nvim_set_hl(0, "PlainLookChange", { link = "@plainchange.unset" })
+    fresh({ render = { transparent = false, colors = { accent = "PlainLookChange" } } })
+    T.eq(hl("ObelusBorder").fg, 0x111111)
+    vim.api.nvim_set_hl(0, "@plainchange", { fg = 0x222222 })
+    T.eq(require("obelus.thread").palette().brand, 0x222222, "palette()")
+    vim.cmd("ObelusTransparent on")
+    T.eq(hl("ObelusBorder").fg, 0x222222, "the toggle")
+    vim.api.nvim_set_hl(0, "@plainchange.unset", { fg = 0x333333 })
+    vim.api.nvim_exec_autocmds("ColorScheme", { group = "obelus" })
+    T.eq(hl("ObelusBorder").fg, 0x333333, "ColorScheme")
+    T.eq(hl("Obelus_MarkviewPalette7").fg, 0x333333, "the markview twins")
+  end)
+end)
+
+T.it("random links, parents, cleared and unset groups and loops read as Neovim reads them", function()
+  local out = in_child([==[
+    local api, seed0, graphs = vim.api, 1, 60
+    local state
+    local function rnd(n)
+      state = (state * 1103515245 + 12345) % 2147483648
+      return math.floor(state / 65536) % n + 1
+    end
+    local differ, reads = {}, 0
+    for seed = seed0, seed0 + graphs - 1 do
+      state = seed * 7919
+      local p = "G" .. seed .. "_" -- fresh names for every graph
+      local names = { p .. 1, p .. 2, p .. 3 }
+      for _, root in ipairs({ "@" .. p .. "a", "@" .. p .. "b" }) do
+        for depth = 0, 3 do
+          names[#names + 1] = root .. (".x"):rep(depth)
+        end
+      end
+      for _, name in ipairs(names) do
+        local kind, to, fg = rnd(8), names[rnd(#names)], rnd(0xffffff)
+        local hi = ("highlight %s guifg=#%06x guisp=#00ff00 gui=bold"):format(name, fg)
+        if kind <= 2 then
+          api.nvim_set_hl(0, name, { link = to })
+        elseif kind == 3 then
+          api.nvim_set_hl(0, name, { fg = fg, bg = rnd(0xffffff), bold = true })
+        elseif kind == 4 then
+          api.nvim_set_hl(0, name, {})
+        elseif kind == 5 then
+          vim.cmd(hi)
+          vim.cmd("highlight clear " .. name)
+        elseif kind == 6 then
+          vim.cmd(hi)
+          vim.cmd("highlight! link " .. name .. " " .. to)
+        end -- 7 and 8 stay unset
+      end
+      for _, name in ipairs(names) do
+        local got = reader(name) -- first: nvim's own read creates the group
+        local want = api.nvim_get_hl(0, { name = name, link = false })
+        reads = reads + 1
+        for _, attr in ipairs({ "fg", "bg", "sp", "bold" }) do
+          if got[attr] ~= want[attr] then
+            differ[#differ + 1] = ("seed %d %s %s: %s, nvim %s"):format(seed, name, attr, got[attr], want[attr])
+          end
+        end
+      end
+    end
+    result({ differ = differ, reads = reads })
+  ]==])
+  T.eq(out.reads, 660)
+  T.eq(out.differ, {})
 end)
 
 for _, up in ipairs({ false, true }) do

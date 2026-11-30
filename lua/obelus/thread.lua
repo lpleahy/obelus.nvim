@@ -75,23 +75,44 @@ local function blend(fg, bg, alpha)
   return r * 65536 + g * 256 + b
 end
 
--- A group's definition with its links followed, as nvim_get_hl's link = false does,
--- but never through a window's 'winhighlight': link = false resolves through the
--- CURRENT window's remaps, so from a reply box (Normal mapped to ObelusInput) the
--- theme's Normal reads back as our own group. A one-step read ignores the remaps.
+-- Does nvim take @a for this @a.b, which reads back as {}? It does when @a.b is
+-- unset or cleared, not when it is set to {}. Neither a read of the group nor the
+-- full table tells those apart; `:highlight @a.b` lists only the one set to {}
+-- (and fails, making nothing, for a group that does not exist).
+local function takes_parent(name)
+  local ok, listed = pcall(vim.api.nvim_cmd, { cmd = "highlight", args = { name } }, { output = true })
+  return not ok or listed == ""
+end
+
+-- What nvim_get_hl's link = false returns, but never through a window's
+-- 'winhighlight': link = false resolves through the CURRENT window's remaps, so
+-- from a reply box (Normal mapped to ObelusInput) the theme's Normal reads back as
+-- our own group. A one-step read ignores the remaps, so this takes nvim's steps
+-- itself: a link, else an unset @a.b's parent @a, 100 steps in all. Each group is
+-- read once and none is created (create = false).
 local function theme_hl(name)
-  for _ = 1, 100 do -- nvim's own limit on a chain of links
-    local h = vim.api.nvim_get_hl(0, { name = name })
-    local parent = next(h) == nil and name:match("^(@.+)%.[^.]*$")
+  if #name > 200 or name:find("[^%w_.@-]") then
+    return {} -- nvim refuses the name; its parents must not answer for it
+  end
+  local defs, seen = {}, {} -- step -> definition, name -> step
+  for step = 0, 100 do
+    local key = name:upper() -- group names ignore case
+    local first = seen[key]
+    if first then -- a loop: the group nvim is at when its 100 steps run out
+      return defs[first + (100 - first) % (step - first)]
+    end
+    local h = vim.api.nvim_get_hl(0, { name = name, create = false })
+    defs[step], seen[key] = h, step
+    local parent = next(h) == nil and name:match("^(@.*)%.[^.]*$")
     if h.link then
       name = h.link
-    elseif parent and next(theme_hl(parent)) and not vim.api.nvim_get_hl(0, {})[name] then
-      name = parent -- an unset @a.b is @a; one set to {} (listed in the full table) is not
+    elseif parent and takes_parent(name) then
+      name = parent
     else
       return h
     end
   end
-  return {}
+  return defs[100]
 end
 
 local function color(name, attr)
