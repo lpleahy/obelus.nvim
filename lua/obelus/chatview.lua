@@ -50,14 +50,14 @@ M.WINOPTS = {
 
 local views = {} ---@type table[] open views, oldest first
 local seq = 0
-local group -- the global augroup (WinResized), made on the first open
+local group -- the global augroup, made on the first open
 
 local function store()
   return require("obelus.store")
 end
 
 local function win_ok(w)
-  return w ~= nil and vim.api.nvim_win_is_valid(w)
+  return w ~= nil and w ~= 0 and vim.api.nvim_win_is_valid(w) -- (0 is the current window, or win_getid's "none")
 end
 
 local function buf_ok(b)
@@ -214,18 +214,28 @@ end
 
 local paint, finish
 
+local function size_of(w)
+  return { vim.api.nvim_win_get_width(w), vim.api.nvim_win_get_height(w) }
+end
+
 -- Only a changed box is re-placed: until the next redraw after
 -- nvim_win_set_config, getwininfo() puts the box one parent offset too far
 -- right, and a cursor plugin reading it then (smear-cursor) jumps there.
+-- `size` is the box's real size then (Neovim may have made it smaller than
+-- cfg): a box that has another one now was resized by something else. `chat`
+-- and `screen` are the sizes it was last checked against (see pass_size).
 local function place_box(v)
   if win_ok(v.iwin) and live(v) then
-    local cfg = box_cfg(v)
-    if v.placed and v.placed.win == v.iwin and vim.deep_equal(v.placed.cfg, cfg) then
-      return
+    local cfg, p = box_cfg(v), v.placed
+    local here = vim.api.nvim_win_get_tabpage(v.iwin) == vim.api.nvim_win_get_tabpage(v.win)
+    local same = here and p and p.win == v.iwin and vim.deep_equal(p.cfg, cfg)
+    if not (same and vim.deep_equal(p.size, size_of(v.iwin))) then
+      if not pcall(vim.api.nvim_win_set_config, v.iwin, cfg) then
+        return
+      end
+      v.placed = { win = v.iwin, cfg = cfg, size = size_of(v.iwin) }
     end
-    if pcall(vim.api.nvim_win_set_config, v.iwin, cfg) then
-      v.placed = { win = v.iwin, cfg = cfg }
-    end
+    v.placed.chat, v.placed.screen = size_of(v.win), { vim.o.columns, vim.o.lines }
   end
 end
 
@@ -255,11 +265,13 @@ local function seated_top(v)
   return top, math.max(0, math.min(fill, h - used)) -- as much of the top line's rule as fits
 end
 
+-- (a window too short for the reserved rows does not show `content_row`: the
+-- cursor is parked on its top line, or Neovim would scroll up to the cursor)
 local function seat(v, content_row)
   local top, topfill = seated_top(v)
   vim.api.nvim_win_call(v.win, function()
     vim.wo.scrolloff = 0
-    vim.fn.winrestview({ topline = top, topfill = topfill, lnum = content_row, col = 0, curswant = 0 })
+    vim.fn.winrestview({ topline = top, topfill = topfill, lnum = math.max(content_row, top), col = 0, curswant = 0 })
   end)
 end
 
@@ -328,6 +340,19 @@ end
 -- is being run (cleared on the next event-loop turn, after its command)
 local by_mouse, typing = false, false
 
+-- The keys that scroll a window up, as on_key gets them (also from :normal).
+-- One pressed in a view's history is remembered (v.scrolled) until its command
+-- is done, to tell a scroll that comes together with a resize (one map does
+-- both, or the wheel turns as the terminal is resized): Neovim reports both at
+-- once, as a resize. The wheel scrolls the window under the mouse.
+local SCROLLS_UP, WHEEL = {}, {}
+for _, k in ipairs({ "<C-Y>", "<C-U>", "<C-B>", "<PageUp>", "<kPageUp>", "<S-Up>" }) do
+  SCROLLS_UP[vim.keycode(k)] = true
+end
+for _, k in ipairs({ "<ScrollWheelUp>", "<S-ScrollWheelUp>", "<C-ScrollWheelUp>" }) do
+  SCROLLS_UP[vim.keycode(k)], WHEEL[vim.keycode(k)] = true, true
+end
+
 -- `win` is where a wincmd direction from `from` goes (as winnr("l") etc. there)
 local function beside(from, win)
   if not win_ok(from) or is_float(from) then
@@ -352,7 +377,9 @@ local function focus(v, where)
     v.to_history = true -- the history's WinEnter does not send this on to the box
     vim.api.nvim_set_current_win(v.win)
     v.to_history = nil
-    local last = math.max(vim.api.nvim_buf_line_count(v.buf) - box_rows(v), 1)
+    -- off the reserved rows, but never by scrolling (see seat)
+    local top = (vim.fn.getwininfo(v.win)[1] or {}).topline or 1
+    local last = math.max(vim.api.nvim_buf_line_count(v.buf) - box_rows(v), top)
     if vim.api.nvim_win_get_cursor(v.win)[1] > last then
       pcall(vim.api.nvim_win_set_cursor, v.win, { last, 0 })
     end
@@ -391,6 +418,76 @@ local function toggle_maximize(v)
     end)
   end
   paint(v)
+end
+
+-- <C-w>T (:wincmd T) opens the window's buffer in a new tab, closes the window
+-- and only then fires TabNewEntered. `new_tab` is the new tab's window between
+-- TabNew and TabNewEntered, so a window that closes in between was moved there;
+-- after a :tab split, TabNewEntered has come before anything else can close.
+local new_tab
+local function moved_to(buf)
+  local w = new_tab
+  if win_ok(w) and vim.api.nvim_win_get_buf(w) == buf then
+    return vim.api.nvim_win_get_tabpage(w) ~= vim.api.nvim_get_current_tabpage() and w or nil
+  end
+end
+
+-- A window command on the chat window, from its box: run in the history, as
+-- its key there. The cursor is back in the box after it, unless the command
+-- itself went to another window (x).
+local function window_cmd(v, cmd, count)
+  if not live(v) then
+    return
+  end
+  v.to_history = true -- no redirect into the box on the way
+  vim.api.nvim_set_current_win(v.win)
+  local ok, err = pcall(vim.cmd, (count > 0 and count or "") .. "wincmd " .. cmd)
+  v.to_history = nil
+  paint(v) -- also moves the box to the chat window's new tab
+  if live(v) and vim.api.nvim_get_current_win() == v.win then
+    focus(v, "input")
+  end
+  if not ok then
+    vim.api.nvim_echo({ { (tostring(err):gsub("^.-(E%d+:)", "%1")) } }, true, { err = true })
+  end
+end
+
+-- The moves that Neovim refuses, or makes of the box alone, in a float. The
+-- size keys have no map: what they do to the box is passed on (pass_size).
+local WINDOW_KEYS = { ["<C-R>"] = "r", ["<C-X>"] = "x" }
+for _, k in ipairs({ "H", "J", "K", "L", "T", "r", "R", "x", "=" }) do
+  WINDOW_KEYS[k] = k
+end
+local WINDOW_DESC = "obelus: window command on the chat window"
+
+-- Maps the box's WINDOW_KEYS (the box is current), leaving out each one that a
+-- map of the user or the caller starts with or starts: theirs runs, at once.
+-- Done again each time the box is entered, for maps made since.
+local function map_window_keys(v)
+  local prefix = require("obelus.config").chat_key("wincmd", "<C-w>")
+  for _, m in ipairs(vim.api.nvim_buf_get_keymap(v.ibuf, "n")) do
+    if m.desc == WINDOW_DESC then
+      vim.keymap.del("n", m.lhs, { buffer = v.ibuf })
+    end
+  end
+  for key, cmd in pairs(prefix and WINDOW_KEYS or {}) do
+    if vim.fn.mapcheck(prefix .. key, "n") == "" then
+      vim.keymap.set("n", prefix .. key, function()
+        window_cmd(v, cmd, vim.v.count)
+      end, { buffer = v.ibuf, silent = true, desc = WINDOW_DESC })
+    end
+  end
+end
+
+-- The split windows of the current tab and their sizes.
+local function layout_now()
+  local l = { tree = vim.fn.winlayout(), sizes = {} }
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if not is_float(w) then
+      l.sizes[w] = size_of(w)
+    end
+  end
+  return l
 end
 
 local function send(v, text)
@@ -500,10 +597,8 @@ local function map_keys(v, buf, box)
   end
 end
 
-local function open_box(v)
-  if win_ok(v.iwin) or not live(v) then
-    return
-  end
+-- The box's buffer, with its keys: made once, kept when its window moves.
+local function box_buffer(v)
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].buftype = "nofile"
@@ -518,8 +613,47 @@ local function open_box(v)
   if pend and pend ~= "" then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(pend, "\n"))
   end
-  v.ibuf = buf
-  v.iwin = vim.api.nvim_open_win(buf, false, vim.tbl_extend("force", box_cfg(v), { style = "minimal" }))
+  map_keys(v, buf, true)
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    group = v.group,
+    buffer = buf,
+    callback = function()
+      if input_rows(v) ~= v.rows then
+        v.rows = input_rows(v)
+        paint(v)
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("WinEnter", {
+    group = v.group,
+    buffer = buf,
+    callback = function()
+      local iwin = v.iwin
+      if vim.api.nvim_get_current_win() ~= iwin or not live(v) then
+        return
+      end
+      map_window_keys(v)
+      v.layout = layout_now()
+      local from = vim.fn.win_getid(vim.fn.winnr("#"))
+      note_outside(v, from)
+      local o = v.outside
+      if from ~= o and win_ok(o) and vim.api.nvim_win_get_tabpage(o) == vim.api.nvim_get_current_tabpage() then
+        -- entered from the history (Tab, a click): the previous window becomes
+        -- the outside one, so a direction from the box goes there
+        vim.cmd("noautocmd call win_gotoid(" .. o .. ")")
+        vim.cmd("noautocmd call win_gotoid(" .. iwin .. ")")
+      end
+    end,
+  })
+  return buf
+end
+
+local function open_box(v)
+  if win_ok(v.iwin) or not live(v) then
+    return
+  end
+  v.ibuf = buf_ok(v.ibuf) and v.ibuf or box_buffer(v)
+  v.iwin = vim.api.nvim_open_win(v.ibuf, false, vim.tbl_extend("force", box_cfg(v), { style = "minimal" }))
   local wo = vim.wo[v.iwin]
   wo.statuscolumn = "" -- no prompt sign
   wo.signcolumn = "no"
@@ -532,48 +666,168 @@ local function open_box(v)
   wo.concealcursor = ""
   wo.winhighlight = M.LOOK.box_winhl
   wo.winblend = require("obelus.config").options.render.winblend or 0
-  map_keys(v, buf, true)
   v.rows = input_rows(v)
-  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
-    group = v.group,
-    buffer = buf,
-    callback = function()
-      if input_rows(v) ~= v.rows then
-        v.rows = input_rows(v)
-        paint(v)
-      end
-    end,
-  })
   local iwin = v.iwin
-  vim.api.nvim_create_autocmd("WinEnter", {
-    group = v.group,
-    buffer = buf,
-    callback = function()
-      if vim.api.nvim_get_current_win() ~= iwin or not live(v) then
-        return
-      end
-      local from = vim.fn.win_getid(vim.fn.winnr("#"))
-      note_outside(v, from)
-      local o = v.outside
-      if from ~= o and win_ok(o) and vim.api.nvim_win_get_tabpage(o) == vim.api.nvim_get_current_tabpage() then
-        -- entered from the history (Tab, a click): the previous window becomes
-        -- the outside one, so a direction from the box goes there
-        vim.cmd("noautocmd call win_gotoid(" .. o .. ")")
-        vim.cmd("noautocmd call win_gotoid(" .. iwin .. ")")
-      end
-    end,
-  })
   vim.api.nvim_create_autocmd("WinClosed", {
     group = v.group,
     pattern = tostring(iwin),
     once = true,
     callback = function()
-      if not v.ended and v.iwin == iwin then
-        save_draft(v, box_text(v), true) -- closed on its own: keep the text; the next paint reopens it
-        v.iwin, v.ibuf = nil, nil
+      if v.ended or v.iwin ~= iwin then
+        return
       end
+      v.iwin = nil
+      local to = moved_to(v.ibuf)
+      if not to then
+        save_draft(v, box_text(v), true) -- closed on its own: keep the text; the next paint reopens it
+        v.ibuf = nil
+        return
+      end
+      -- an unmapped :wincmd T moved the box alone: put it back, then move the
+      -- chat window
+      vim.schedule(function()
+        if live(v) and win_ok(to) then
+          open_box(v)
+          vim.api.nvim_set_current_win(v.iwin)
+          vim.api.nvim_win_close(to, true)
+          window_cmd(v, "T", 0)
+        end
+      end)
     end,
   })
+end
+
+-- A size command of the user in the box goes to the chat window, and the box
+-- fits that again. v.size_cmd is the command as the user gave it, for :resize;
+-- without one (a Lua map) the box's own change is passed on. That only while a
+-- typed key runs in the box and neither the chat window nor the screen changed:
+-- anything else that sized the box is undone by place_box.
+local function pass_size(v)
+  local p, cmds = v.placed, { v.size_cmd }
+  v.size_cmd = nil
+  if not (live(v) and p and p.win == v.iwin and win_ok(v.iwin) and is_float(v.iwin)) then
+    return
+  end
+  if #cmds == 0 then
+    local now = size_of(v.iwin)
+    local same = vim.deep_equal(p.chat, size_of(v.win)) and vim.deep_equal(p.screen, { vim.o.columns, vim.o.lines })
+    if not (typing and same and vim.api.nvim_get_current_win() == v.iwin) then
+      return
+    end
+    for i, how in ipairs({ "vertical resize %+d", "resize %+d" }) do
+      if now[i] ~= p.size[i] then
+        cmds[#cmds + 1] = how:format(now[i] - p.size[i])
+      end
+    end
+  end
+  for _, cmd in ipairs(cmds) do
+    pcall(vim.api.nvim_win_call, v.win, function()
+      vim.cmd(cmd)
+    end)
+  end
+end
+
+-- `cmd` is about to run in a view's box. It is passed on when the box changed
+-- (WinResized), else once it is done: 3<C-w>_ changes no box of three rows.
+local function note_size_cmd(v, cmd)
+  v.size_cmd = cmd
+  vim.schedule(function()
+    if v.size_cmd == cmd then
+      pass_size(v)
+      paint(v)
+    end
+  end)
+end
+
+-- wincmd `key` with `count` (0: none) as a :resize command, if it sizes
+local function wincmd_size(key, count)
+  local sign = ({ ["+"] = "+", ["-"] = "-", [">"] = "+", ["<"] = "-" })[key]
+  if sign or key == "_" or key == "|" then
+    local how = (key == ">" or key == "<" or key == "|") and "vertical resize " or "resize "
+    return how .. (sign and sign .. math.max(count, 1) or count > 0 and count or "")
+  end
+end
+
+-- the size command that the command line `text` is, if it is only that
+local function line_size(text)
+  local ok, c = pcall(vim.api.nvim_parse_cmd, text, {})
+  if not ok or c.nextcmd ~= "" then
+    return
+  elseif c.cmd == "wincmd" then
+    return wincmd_size(c.args[1], c.count or 0)
+  elseif c.cmd == "resize" and #(c.range or {}) == 0 then -- (:3resize sizes window 3)
+    return (c.mods.vertical and "vertical resize " or "resize ") .. (c.args[1] or "")
+  end
+end
+
+-- vim.on_key, for a key taken in a box: the size command it ends, if any. The
+-- keys are the ones Neovim runs, so those of a map (5<C-w>+) are read as well.
+local COMMAND, CTRL_W = vim.keycode("<Cmd>"), vim.keycode("<C-w>")
+local before, after = "", nil -- the counts before and after <C-w> (nil: not typed yet)
+local argument = false -- `key` is the argument of the key before it (f5, "5)
+local function key_size(key, typed)
+  local mode = vim.api.nvim_get_mode().mode
+  if mode:find("^[nvV\22]") and not mode:find("^no") then
+    if argument then
+      argument = false
+      return
+    elseif not after and #key == 1 and ("fFtTrmgz[]'`@\""):find(key, 1, true) then
+      argument, before = true, ""
+      return
+    elseif key:find("^%d$") and (key ~= "0" or (after or before) ~= "") then
+      if after then
+        after = after .. key
+      else
+        before = before .. key
+      end
+      return
+    elseif key == CTRL_W and not after then
+      after = ""
+      return
+    end
+    local b, a = tonumber(before), tonumber(after)
+    local cmd = after and wincmd_size(key, (b or a) and (b or 1) * (a or 1) or 0)
+    before, after = "", nil
+    if key == COMMAND then
+      local rhs = vim.fn.maparg(vim.fn.keytrans(typed or ""), "n", false, true).rhs
+      local text = rhs and rhs:match("^<[Cc][Mm][Dd]>(.*)<[Cc][Rr]>$")
+      return text and line_size(text)
+    end
+    return cmd
+  end
+  before, after, argument = "", nil, false
+end
+
+-- An unmapped :wincmd H, J, K or L made the box a split at that edge: float it
+-- again, give the windows their sizes back and move the chat window instead.
+local function refloat(v)
+  if not (live(v) and win_ok(v.iwin)) or is_float(v.iwin) then
+    return
+  end
+  local kind, leaves = unpack(vim.fn.winlayout())
+  local edge
+  if kind ~= "leaf" then
+    local box = { "leaf", v.iwin }
+    if vim.deep_equal(leaves[1], box) then
+      edge = kind == "row" and "H" or "K"
+    elseif vim.deep_equal(leaves[#leaves], box) then
+      edge = kind == "row" and "L" or "J"
+    end
+  end
+  local was = v.layout
+  v.placed = nil
+  place_box(v)
+  if was and vim.deep_equal(vim.fn.winlayout(), was.tree) then
+    for _ = 1, 2 do -- twice: a neighbour not yet put back can limit a size
+      for w, size in pairs(was.sizes) do
+        pcall(vim.api.nvim_win_set_width, w, size[1])
+        pcall(vim.api.nvim_win_set_height, w, size[2])
+      end
+    end
+  end
+  if edge and vim.api.nvim_get_current_win() == v.iwin then
+    window_cmd(v, edge, 0)
+  end
 end
 
 -- Repaint one view: header, the turns (in-house formatter), the reserved rows
@@ -677,9 +931,19 @@ local function watch_window(v)
     pattern = tostring(win),
     once = true,
     callback = function()
-      if v.win == win then
-        finish(v, "window", false)
+      if v.win ~= win then
+        return
       end
+      local to = moved_to(v.buf)
+      if not to then
+        return finish(v, "window", false)
+      end
+      v.win, v.restore = to, nil
+      pcall(vim.api.nvim_clear_autocmds, { group = v.group, event = "WinScrolled", pattern = tostring(win) })
+      watch_window(v)
+      vim.schedule(function()
+        paint(v) -- moves the box to the new tab too
+      end)
     end,
   })
   vim.api.nvim_create_autocmd("WinScrolled", {
@@ -687,9 +951,16 @@ local function watch_window(v)
     pattern = tostring(win),
     callback = function()
       if v.win == win and not v.seating and live(v) then
-        -- follow the bottom until the user scrolls up, again once back down
         local wi = vim.fn.getwininfo(win)[1]
-        v.follow = wi ~= nil and (wi.botline or 0) >= vim.api.nvim_buf_line_count(v.buf)
+        local bottom = wi ~= nil and (wi.botline or 0) >= vim.api.nvim_buf_line_count(v.buf)
+        local ev = (vim.v.event or {})[tostring(win)] or {}
+        if (ev.width or 0) == 0 and (ev.height or 0) == 0 then
+          -- follow the bottom until the user scrolls up, again once back down
+          v.follow = bottom
+        elseif bottom and wi.topline == 1 then
+          v.follow = true -- all of it shows: nothing is scrolled up
+        end -- else resized, which is no scroll (see WinResized)
+        v.scrolled = nil
         place_box(v)
       end
     end,
@@ -736,6 +1007,10 @@ local function view_of(pred)
       return v
     end
   end
+end
+
+local function in_box(v)
+  return v.iwin == vim.api.nvim_get_current_win()
 end
 
 local function make_handle(v)
@@ -797,12 +1072,58 @@ function M.open(id, opts)
       group = group,
       callback = function()
         for _, v in ipairs(vim.list_slice(views)) do
+          refloat(v)
+          pass_size(v)
+          if v.scrolled and live(v) and (vim.fn.getwininfo(v.win)[1].topline or 1) < seated_top(v) then
+            v.follow = false -- a scroll came with the resize, in one command: keep its view
+          end
+          v.scrolled = nil
           paint(v)
+          if in_box(v) then
+            v.layout = layout_now()
+          end
+        end
+      end,
+    })
+    vim.api.nvim_create_autocmd({ "TabNew", "TabNewEntered" }, {
+      group = group,
+      callback = function(ev)
+        new_tab = ev.event == "TabNew" and vim.api.nvim_get_current_win() or nil
+        vim.schedule(function()
+          new_tab = nil -- its command is over
+        end)
+      end,
+    })
+    vim.api.nvim_create_autocmd("CmdlineLeave", {
+      group = group,
+      pattern = ":",
+      callback = function()
+        local v = view_of(in_box)
+        local cmd = v and not vim.v.event.abort and line_size(vim.fn.getcmdline())
+        if cmd then
+          note_size_cmd(v, cmd)
         end
       end,
     })
     vim.on_key(function(key, typed)
+      new_tab = nil -- the command that made it is over
+      local boxed = view_of(in_box)
+      local cmd = boxed and key_size(key, typed)
+      if cmd then
+        note_size_cmd(boxed, cmd)
+      end
       by_mouse = key:byte(1) == 0x80 and vim.fn.keytrans(key):find("Mouse", 1, true) ~= nil
+      if SCROLLS_UP[key] then
+        local win = WHEEL[key] and vim.fn.getmousepos().winid or vim.api.nvim_get_current_win()
+        for _, v in ipairs(views) do
+          if v.win == win then
+            v.scrolled = true
+            vim.schedule(function()
+              v.scrolled = nil -- its command is done: a later resize is only that
+            end)
+          end
+        end
+      end
       if typed ~= nil and typed ~= "" and not typing then
         typing = true
         vim.schedule(function()
