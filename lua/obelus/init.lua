@@ -496,6 +496,24 @@ local function commands()
     render.toggle_band_style()
   end, { desc = "obelus: toggle thread display style (inline band | hover popup)" })
 
+  cmd("ObelusTransparent", function(a)
+    if a.args == "on" then
+      M.set_transparent(true)
+    elseif a.args == "off" then
+      M.set_transparent(false)
+    elseif a.args == "" or a.args == "toggle" then
+      M.set_transparent()
+    else
+      vim.notify("obelus: :ObelusTransparent takes on | off | toggle", vim.log.levels.WARN)
+    end
+  end, {
+    nargs = "?",
+    complete = function()
+      return { "on", "off", "toggle" }
+    end,
+    desc = "obelus: toggle the plain look (render.transparent; this session only)",
+  })
+
   cmd("ObelusPanel", function()
     M.panel()
   end, { desc = "obelus: toggle the review threads sidebar" })
@@ -643,6 +661,14 @@ local MAPSPEC = {
       render.toggle_band_style()
     end,
     desc = "obelus: toggle band/popup style",
+  },
+  {
+    suffix = "O",
+    modes = "n",
+    rhs = function()
+      M.set_transparent()
+    end,
+    desc = "obelus: toggle plain look (transparent)",
   },
   {
     suffix = "p",
@@ -963,6 +989,33 @@ local function highlights()
   end)
 end
 
+---Set (true / false) or toggle (nil) the plain look, render.transparent, for this
+---session only: it starts from the configured value, survives a re-run of setup()
+---(config.ui.transparent) and is never saved (not to your config, not to the review
+---files). The highlight groups are re-derived, which recolours api.open_chat views in
+---place, and the other open surfaces (sidebar/popup, hover preview, margin, bands)
+---repaint at once.
+---@param on? boolean
+function M.set_transparent(on)
+  if on == nil then
+    on = not config.transparent()
+  end
+  config.ui.transparent = on
+  config.options.render.transparent = on -- the flag every surface reads
+  highlights()
+  pcall(function()
+    require("obelus.panel").retint()
+  end)
+  if package.loaded["obelus.margin"] then
+    package.loaded["obelus.margin"].retint()
+  end
+  render.render_all()
+  -- api.open_chat's views are NOT repainted: they draw with group names alone, so
+  -- the re-derived groups recolour them on the next redraw. A repaint would reseat
+  -- a followed history and move its cursor.
+  vim.notify("obelus: plain look " .. (on and "on" or "off"), vim.log.levels.INFO)
+end
+
 local function autocmds()
   local grp = vim.api.nvim_create_augroup("obelus", { clear = true })
   vim.api.nvim_create_autocmd("ColorScheme", { group = grp, callback = highlights })
@@ -1070,6 +1123,17 @@ local function whichkey(k)
   end, function()
     return sw(render.band_style() == "popup")
   end)
+
+  add(
+    "O",
+    function()
+      M.set_transparent()
+    end,
+    "toggle plain look (transparent)",
+    function()
+      return sw(config.transparent())
+    end
+  )
 
   add(
     "T",

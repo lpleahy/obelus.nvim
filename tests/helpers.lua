@@ -120,7 +120,8 @@ function H.fresh(opts)
   -- session UI toggles (renderer/mode/band_style/show_resolved/hints) now SURVIVE
   -- obelus.setup() by design (config surface refactor) — reset them here instead,
   -- so a prior spec's toggle_mode()/set_renderer()/etc. can't leak into this one.
-  require("obelus.config").ui = { renderer = nil, mode = nil, band_style = nil, show_resolved = nil, hints = nil }
+  require("obelus.config").ui =
+    { renderer = nil, mode = nil, band_style = nil, show_resolved = nil, hints = nil, transparent = nil }
   local root = vim.fn.tempname()
   vim.fn.mkdir(root, "p")
   local obelus = require("obelus")

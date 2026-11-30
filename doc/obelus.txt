@@ -160,7 +160,12 @@ render.transparent                          *obelus-config-render.transparent*
     Default: `false`
     Drop bubble backgrounds (`NONE`) everywhere, keeping bars/dividers/
     text — for transparent-background setups where a tinted bubble bg
-    looks wrong.
+    looks wrong. This is the plain look: the bubble, text and reply-box
+    fills go, while the accent bars and divider lines keep their colour.
+    Toggle it live with `<prefix>O` / |:ObelusTransparent| /
+    |obelus.set_transparent()|; the toggle starts from this value and lasts
+    for the session only (it survives `setup()`, and is never written to
+    your config or the review files).
 
 render.bar                                          *obelus-config-render.bar*
     Default: `"▎"`  (1 cell)
@@ -749,6 +754,7 @@ out of the group below in a which-key popup).
     j          Open the background-job output log
     b          Toggle inline comment bands
     B          Toggle band display style (popup <-> inline)
+    O          Toggle the plain look (|obelus-config-render.transparent|)
     p          Toggle the threads sidebar
     R          Toggle resolved at cursor
     z          Pin/collapse the band at cursor
@@ -898,6 +904,15 @@ Every command is one line; `()` marks a cross-reference for more detail.
     Toggle inline comment bands in this buffer.
 :ObelusBandStyle                                          *:ObelusBandStyle*
     Toggle thread display style (popup <-> inline band).
+:ObelusTransparent [on|off|toggle]                      *:ObelusTransparent*
+    Turn the plain look (|obelus-config-render.transparent|) on or off; no
+    argument (or `toggle`) flips it. Bubble, text and reply-box backgrounds
+    go see-through; accent bars and divider lines keep their colour. Every
+    open surface repaints at once: the sidebar/popup, the hover preview,
+    the margin, the inline bands and |obelus-api-chat| views. Session-scoped,
+    like |:ObelusBandStyle|: it starts from your configured value and is not
+    saved anywhere. Default key `<prefix>O` (`keys.overrides = { O = false }`
+    disables it).
 :ObelusPanel                                                  *:ObelusPanel*
     Toggle the review threads sidebar.
 :ObelusMargin [on|off]                                        *:ObelusMargin*
@@ -1444,6 +1459,9 @@ set_renderer({mode?})                                *obelus.set_renderer()*
     Set/cycle the chat markdown renderer (|obelus-renderers|).
 toggle_hints()                                        *obelus.toggle_hints()*
     Toggle the keybind hint footers.
+set_transparent({on?})                             *obelus.set_transparent()*
+    Set (`true` / `false`) or toggle (nil) the plain look for this session
+    (|:ObelusTransparent|).
 edit({id?})                                                    *obelus.edit()*
     Edit a comment's raw text.
 delete({id?})                                                *obelus.delete()*

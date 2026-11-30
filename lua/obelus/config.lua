@@ -77,7 +77,9 @@ M.defaults = {
       show_resolved = false, -- hide resolved threads (just the gutter sign); <leader>oh toggles
     },
     winblend = 0, -- 0 = opaque floats; >0 (e.g. 12) = see-through popup/input/compose
-    transparent = false, -- drop bubble backgrounds (NONE) everywhere; keep bars/dividers/text
+    -- the plain look: drop bubble backgrounds (NONE) everywhere; keep bars/dividers/text.
+    -- Toggle live for the session with <prefix>O / :ObelusTransparent [on|off|toggle].
+    transparent = false,
     bar = "▎", -- left accent bar glyph (1 cell); e.g. "▌" or "█" for a thicker/bolder bar
     -- Keybind hint footers in the chat surfaces (the sidebar/popup keybind line, the
     -- docked reply box's footer, and the quick-reply composer's footer) — ONE switch
@@ -362,7 +364,19 @@ M.options = vim.deepcopy(M.defaults)
 -- re-running setup() (e.g. a plugin manager reload) never reverts a live toggle.
 -- nil = never toggled (fall through to options); set_renderer("auto") stores the
 -- string "auto" — an EXPLICIT auto that still overrides an options.render.renderer.
-M.ui = { renderer = nil, mode = nil, band_style = nil, show_resolved = nil, hints = nil, perms = nil }
+-- The one exception is `transparent`: it IS written through to options (M.transparent).
+M.ui =
+  { renderer = nil, mode = nil, band_style = nil, show_resolved = nil, hints = nil, perms = nil, transparent = nil }
+
+---The effective plain look (render.transparent). The session toggle
+---(:ObelusTransparent / <prefix>O) is kept in config.ui.transparent and written
+---through to options.render.transparent, the one flag every surface reads; setup()
+---writes it through again, so a re-run of setup() keeps the toggle. Until the
+---first toggle this is the configured value. In memory only, never saved.
+---@return boolean
+function M.transparent()
+  return (M.options.render or {}).transparent == true
+end
 
 ---The live permission level (global, session-scoped; :ObelusPerms /
 ---set_perms): "read-only" | "project-edit" | "unrestricted". Falls back to
@@ -975,6 +989,10 @@ function M.setup(opts)
   end
 
   M.options = merged
+  -- the plain-look session toggle outlives a re-run of setup() (see M.transparent)
+  if M.ui.transparent ~= nil and type(M.options.render) == "table" then
+    M.options.render.transparent = M.ui.transparent
+  end
   -- M.ui is intentionally NOT reset here: session toggles (:ObelusRenderer,
   -- :ObelusMode, band style, show-resolved, hints) must survive a re-run of setup().
   return M.options

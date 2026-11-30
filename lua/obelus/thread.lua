@@ -75,8 +75,56 @@ local function blend(fg, bg, alpha)
   return r * 65536 + g * 256 + b
 end
 
+-- Does nvim take @a for this @a.b, which reads back as {}? It does when @a.b is
+-- unset or cleared, not when it is set to {}. Neither a read of the group nor the
+-- full table tells those apart; highlight completion does: it leaves out unset and
+-- cleared groups, prints nothing and makes nothing. It is asked for "@", not for
+-- the name: with 'wildoptions' "fuzzy" a capital in the pattern misses a small
+-- letter in the group. A failed query is an error, not an answer: color() then
+-- gives no colour, as for a failed read.
+local function takes_parent(name)
+  local key = name:upper() -- group names ignore case
+  for _, set in ipairs(vim.fn.getcompletion("@", "highlight")) do
+    if set:upper() == key then
+      return false
+    end
+  end
+  return true
+end
+
+-- What nvim_get_hl's link = false returns, but never through a window's
+-- 'winhighlight': link = false resolves through the CURRENT window's remaps, so
+-- from a reply box (Normal mapped to ObelusInput) the theme's Normal reads back as
+-- our own group. A one-step read ignores the remaps, so this takes nvim's steps
+-- itself: a link, else an unset @a.b's parent @a, 100 steps in all. Each group is
+-- read once and none is created (create = false).
+local function theme_hl(name)
+  if #name > 200 or name:find("[^%w_.@-]") then
+    return {} -- nvim refuses the name; its parents must not answer for it
+  end
+  local defs, seen = {}, {} -- step -> definition, name -> step
+  for step = 0, 100 do
+    local key = name:upper() -- group names ignore case
+    local first = seen[key]
+    if first then -- a loop: the group nvim is at when its 100 steps run out
+      return defs[first + (100 - first) % (step - first)]
+    end
+    local h = vim.api.nvim_get_hl(0, { name = name, create = false })
+    defs[step], seen[key] = h, step
+    local parent = next(h) == nil and name:match("^(@.*)%.[^.]*$")
+    if h.link then
+      name = h.link
+    elseif parent and takes_parent(name) then
+      name = parent
+    else
+      return h
+    end
+  end
+  return defs[100]
+end
+
 local function color(name, attr)
-  local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = name, link = false })
+  local ok, h = pcall(theme_hl, name)
   if ok and h and h[attr] then
     return h[attr]
   end
