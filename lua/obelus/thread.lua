@@ -77,11 +77,19 @@ end
 
 -- Does nvim take @a for this @a.b, which reads back as {}? It does when @a.b is
 -- unset or cleared, not when it is set to {}. Neither a read of the group nor the
--- full table tells those apart; `:highlight @a.b` lists only the one set to {}
--- (and fails, making nothing, for a group that does not exist).
+-- full table tells those apart; highlight completion does: it leaves out unset and
+-- cleared groups, prints nothing and makes nothing. It is asked for "@", not for
+-- the name: with 'wildoptions' "fuzzy" a capital in the pattern misses a small
+-- letter in the group. A failed query is an error, not an answer: color() then
+-- gives no colour, as for a failed read.
 local function takes_parent(name)
-  local ok, listed = pcall(vim.api.nvim_cmd, { cmd = "highlight", args = { name } }, { output = true })
-  return not ok or listed == ""
+  local key = name:upper() -- group names ignore case
+  for _, set in ipairs(vim.fn.getcompletion("@", "highlight")) do
+    if set:upper() == key then
+      return false
+    end
+  end
+  return true
 end
 
 -- What nvim_get_hl's link = false returns, but never through a window's

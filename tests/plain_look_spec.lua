@@ -466,7 +466,7 @@ end
 
 T.it("setup and both toggles read each group on a deep accent's path once, and never the full table", function()
   local rows = in_child([==[
-    local api, get, cmd = vim.api, vim.api.nvim_get_hl, vim.api.nvim_cmd
+    local api, get, complete = vim.api, vim.api.nvim_get_hl, vim.fn.getcompletion
     local n
     local function count(kind)
       n[kind] = n[kind] + 1
@@ -478,11 +478,9 @@ T.it("setup and both toggles read each group on a deep accent's path once, and n
       count((o.name or o.id) and "single" or "full")
       return get(ns, o)
     end
-    api.nvim_cmd = function(c, o)
-      if c.cmd == "highlight" then
-        count("query")
-      end
-      return cmd(c, o)
+    vim.fn.getcompletion = function(...)
+      count("query")
+      return complete(...)
     end
     api.nvim_set_hl(0, "Keyword", { fg = 0xabcdef })
     api.nvim_set_hl(0, "@deep", { fg = 0x123456 })
@@ -546,6 +544,7 @@ T.it("setup and both toggles read each group on a deep accent's path once, and n
       T.ok(r.query <= least.query + 2 * levels, ("%d queries: %s"):format(r.query, what))
       if levels > 0 and levels < 100 then
         T.eq(r.single, least.single + 2 * levels, "the reads grow in line with the depth: " .. what)
+        T.eq(r.query, least.query + 2 * levels, "so do the queries: " .. what)
       end
       T.is_nil(r.error, what)
     end
@@ -718,6 +717,319 @@ T.it("random links, parents, cleared and unset groups and loops read as Neovim r
   ]==])
   T.eq(out.reads, 660)
   T.eq(out.differ, {})
+end)
+
+T.it("under silent! an unset @group keeps its parent's colour: setup, the command, a mapping, ColorScheme", function()
+  local rows = in_child([==[
+    local api = vim.api
+    api.nvim_set_hl(0, "Keyword", { fg = 0xabcdef })
+    local obelus, parent
+    function _G.Setup()
+      obelus.setup({
+        root = dir,
+        persist = { backend = "data", auto = false },
+        render = { transparent = false, colors = { accent = parent .. ".missing" } },
+        keys = false,
+      })
+    end
+    vim.keymap.set("n", "<F9>", ":silent! ObelusTransparent toggle<CR>")
+    local rows = {}
+    for i, case in ipairs({
+      { "setup", "silent! lua Setup()" },
+      { "on", "silent! ObelusTransparent on" },
+      { "off", "silent! ObelusTransparent off" },
+      { "toggle", "silent! ObelusTransparent toggle" },
+      { "ColorScheme", "silent! doautocmd ColorScheme invented" },
+      { "mapping", [[execute "normal \<F9>"]] },
+    }) do
+      -- a name of its own: no earlier read can have made the group
+      parent = "@plainquiet" .. i
+      api.nvim_set_hl(0, parent, { fg = 0x111111 })
+      package.loaded["obelus"] = nil -- a first setup() each time
+      require("obelus.config").ui = {}
+      obelus = require("obelus")
+      if case[1] ~= "setup" then
+        Setup()
+      end
+      if case[1] == "off" then
+        vim.cmd("ObelusTransparent on")
+      end
+      api.nvim_set_hl(0, parent, { fg = 0x123456 }) -- so a colour left from before does not pass
+      vim.v.errmsg = "KEEP"
+      vim.cmd(case[2])
+      rows[i] = {
+        what = case[1],
+        fg = api.nvim_get_hl(0, { name = "ObelusBorder", link = false }).fg,
+        errmsg = vim.v.errmsg,
+      }
+      rows[i].native = api.nvim_get_hl(0, { name = parent .. ".missing", link = false }).fg -- last: it makes the group
+    end
+    result(rows)
+  ]==])
+  local want = {}
+  for i, what in ipairs({ "setup", "on", "off", "toggle", "ColorScheme", "mapping" }) do
+    want[i] = { what = what, fg = 0x123456, native = 0x123456, errmsg = "KEEP" }
+  end
+  T.eq(rows, want)
+end)
+
+T.it("a redirect or 'verbosefile' gets nothing from a derivation, only the toggle's own message", function()
+  local rows = in_child([==[
+    local api, notify = vim.api, vim.notify
+    vim.o.verbose = 0 -- nvim -l starts at 1
+    api.nvim_set_hl(0, "@plainout", { fg = 0x111111 })
+    api.nvim_set_hl(0, "@plainout.empty", {})
+    local function setup()
+      package.loaded["obelus"] = nil
+      require("obelus.config").ui = {}
+      require("obelus").setup({
+        root = dir,
+        persist = { backend = "data", auto = false },
+        render = { transparent = false, colors = { accent = "@plainout.empty" } },
+        keys = false,
+      })
+    end
+    setup()
+    local notes
+    local runs = {
+      { "palette", require("obelus.thread").palette },
+      { "setup", setup },
+      { "ColorScheme", function() vim.cmd("doautocmd ColorScheme invented") end },
+      { "toggle", function() vim.cmd("ObelusTransparent toggle") end },
+    }
+    local file = dir .. "/capture"
+    local function read()
+      return vim.fn.filereadable(file) == 1 and table.concat(vim.fn.readfile(file), "\n") or ""
+    end
+    local function redir(to, get)
+      return function(run)
+        vim.cmd("redir" .. to)
+        run()
+        vim.cmd("redir END")
+        return get()
+      end
+    end
+    local function verbosefile(level)
+      return function(run)
+        vim.o.verbosefile, vim.o.verbose = file, level
+        run()
+        vim.o.verbose, vim.o.verbosefile = 0, ""
+        return read()
+      end
+    end
+    local rows = {}
+    for _, to in ipairs({
+      { "register", redir(" @z", function() return vim.fn.getreg("z") end) },
+      { "variable", redir(" => g:plain_capture", function() return vim.g.plain_capture end) },
+      { "file", redir("! > " .. vim.fn.fnameescape(file), read) },
+      { "verbosefile, verbose 0", verbosefile(0) },
+      { "verbosefile, verbose 1", verbosefile(1) },
+    }) do
+      for _, run in ipairs(runs) do
+        -- the toggle's own message is collected here, so any other text is a leak
+        vim.notify, notes = function(msg) notes[#notes + 1] = msg end, {}
+        vim.fn.delete(file)
+        local got = to[2](run[2])
+        rows[#rows + 1] = { what = run[1] .. ", " .. to[1], got = got, notes = #notes }
+      end
+    end
+    vim.notify = notify
+    -- and for real, it is all that a capture of the toggle holds
+    local real = redir(" => g:plain_capture", function() return vim.g.plain_capture end)(runs[4][2])
+    result({ rows = rows, real = real })
+  ]==])
+  T.eq(#rows.rows, 20)
+  local leaks = {}
+  for _, row in ipairs(rows.rows) do
+    if row.got ~= "" then
+      leaks[row.what] = row.got
+    end
+    T.eq(row.notes, vim.startswith(row.what, "toggle") and 1 or 0, "messages: " .. row.what)
+  end
+  T.eq(leaks, {})
+  T.eq(vim.trim(rows.real), "obelus: plain look off")
+end)
+
+T.it("whether a group takes its parent's colour depends on the group alone, not on silent! or options", function()
+  local out = in_child([==[
+    local api = vim.api
+    local takes_parent = upvalue(reader, "takes_parent")
+    local set = api.nvim_set_hl
+    local kinds = { -- name -> { define it, does it take the parent? }
+      unset = { function() end, true },
+      made = { function(n) vim.fn.hlID(n) api.nvim_get_hl(0, { name = n }) end, true },
+      cleared = { function(n) vim.cmd("highlight " .. n .. " guifg=#445566 | highlight clear " .. n) end, true },
+      empty = { function(n) set(0, n, {}) end, false },
+      cterm = { function(n) set(0, n, { ctermfg = 3 }) end, false },
+      linked = { function(n) set(0, n, { link = "PlainLookTarget" }) end, false },
+      none = { function(n) vim.cmd("highlight " .. n .. " guifg=NONE") end, false },
+    }
+    set(0, "PlainLookTarget", { fg = 0x778899 })
+    local function with(options)
+      return function(run)
+        local old = {}
+        for name, value in pairs(options) do
+          old[name], vim.o[name] = vim.o[name], value
+        end
+        run()
+        for name, value in pairs(old) do
+          vim.o[name] = value
+        end
+      end
+    end
+    local contexts = {
+      plainly = with({}),
+      silent = function(run) _G.Run = run vim.cmd("silent! lua Run()") end,
+      ignorecase = with({ ignorecase = true }),
+      fuzzy = with({ wildoptions = "fuzzy" }),
+      odd = with({ magic = false, smartcase = true, wildignore = "*", casemap = "", regexpengine = 1, maxmempattern = 1 }),
+    }
+    local wrong, checks = {}, 0
+    for context, within in pairs(contexts) do
+      for kind, k in pairs(kinds) do
+        -- the parent's name has both cases, and its length makes the last name 200 bytes
+        local root = ("@Plain_%s_%s"):format(context, kind)
+        set(0, root, { fg = 0x112233 })
+        for _, tail in ipairs({ ".Sub", ".a-B", "..x", ".y.", ".z..", "." .. ("Long"):rep(50):sub(1, 199 - #root) }) do
+          local name = root .. tail
+          k[1](name)
+          local got = {}
+          within(function()
+            for _, ask in ipairs({ name, name:lower(), name:upper() }) do
+              got[#got + 1] = { ask, pcall(takes_parent, ask) }
+              got[#got + 1] = { ask, pcall(reader, ask) }
+            end
+          end)
+          for i, g in ipairs(got) do -- nvim's own read comes last: it makes the group
+            local want = k[2]
+            if i % 2 == 0 then
+              want = api.nvim_get_hl(0, { name = name, link = false })
+            end
+            checks = checks + 1
+            if not (g[2] and vim.deep_equal(g[3], want)) then
+              wrong[#wrong + 1] = ("%s, %s, %s: %s"):format(context, kind, g[1]:sub(1, 60), vim.inspect(g[3]))
+            end
+          end
+        end
+      end
+    end
+    result({ wrong = wrong, checks = checks })
+  ]==])
+  T.eq(out.checks, 5 * 7 * 6 * 6)
+  T.eq(out.wrong, {})
+end)
+
+T.it("a failed query is an error in the reader, and the accent falls back as for a failed read", function()
+  with_theme(function()
+    vim.api.nvim_set_hl(0, "@plainfail", { fg = 0x123456 })
+    local fallback = hl("Keyword").fg or hl("Statement").fg or hl("Special").fg or 0xbb9af7
+    fresh({ render = { colors = { accent = "@plainfail.unset" } } })
+    T.eq(hl("ObelusBorder").fg, 0x123456)
+    for what, fail in pairs({
+      ["it throws"] = function()
+        error("invented")
+      end,
+      ["under silent! a failed function returns 0"] = function()
+        return 0
+      end,
+    }) do
+      vim.fn.getcompletion = fail
+      local ok = pcall(reader, "@plainfail.unset")
+      local drawn, err = pcall(vim.cmd, "ObelusTransparent toggle")
+      vim.fn.getcompletion = nil -- vim.fn looks the real one up again
+      T.ok(not ok, what .. ": the reader does not guess")
+      T.ok(drawn, what .. ": " .. tostring(err))
+      T.eq(hl("ObelusBorder").fg, fallback, what)
+      vim.cmd("ObelusTransparent toggle")
+      T.eq(hl("ObelusBorder").fg, 0x123456, what .. ": the next derivation works again")
+    end
+  end)
+end)
+
+T.it("a derivation leaves the command line being edited and its completion menu alone", function()
+  local repo = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local child = dofile(repo .. "/tests/ui/rpc.lua").spawn({
+    cmd = { vim.v.progpath, "--embed", "-n", "-i", "NONE", "-u", "NONE", "--noplugin" },
+    cwd = dir,
+  })
+  local ok, err = pcall(function()
+    child:request("nvim_ui_attach", { 80, 24, { rgb = true, ext_linegrid = true, ext_hlstate = true } })
+    child:lua(
+      "dofile(...)('plain_look_spec ui child') vim.opt.rtp:prepend((select(2, ...)))",
+      repo .. "/tests/xdg_guard.lua",
+      repo
+    )
+    child:lua(PREAMBLE .. [==[
+      local set = vim.api.nvim_set_hl
+      set(0, "@menu", { fg = 0x123456 })
+      set(0, "@menu.empty", {})
+      require("obelus.config").setup({
+        root = ...,
+        persist = { backend = "data", auto = false },
+        render = { colors = { accent = "@menu.unset" } },
+      })
+      vim.o.wildmenu, vim.o.wildmode, vim.o.wildoptions = true, "full", "pum"
+      vim.v.errmsg = "KEEP"
+      local events = {}
+      vim.api.nvim_create_autocmd(
+        { "CmdlineChanged", "CmdlineEnter", "CmdlineLeave", "CompleteChanged", "ModeChanged", "OptionSet", "ColorScheme" },
+        { callback = function(a) events[#events + 1] = a.event end }
+      )
+      function _G.Read()
+        events = {}
+        local palette = require("obelus.thread").palette()
+        return { palette.brand, next(reader("@menu.empty")) == nil, #events }
+      end
+      function _G.State()
+        local rows = {}
+        for r = 1, vim.o.lines do
+          local row = {}
+          for c = 1, vim.o.columns do
+            row[c] = vim.fn.screenstring(r, c)
+          end
+          rows[r] = table.concat(row)
+        end
+        return {
+          screen = rows,
+          line = vim.fn.getcmdline(),
+          pos = vim.fn.getcmdpos(),
+          menu = { vim.fn.wildmenumode(), vim.fn.pumvisible(), vim.fn.pum_getpos() },
+          complete = vim.fn.exists("*cmdcomplete_info") == 1 and vim.fn.cmdcomplete_info() or {},
+          mode = vim.api.nvim_get_mode(),
+          errmsg = vim.v.errmsg,
+        }
+      end
+    ]==], dir)
+    -- type the keys, and wait until the command line is what they make it
+    local function type(keys, line)
+      child:request("nvim_input", { keys })
+      T.ok(
+        vim.wait(5000, function()
+          return child:lua("return vim.fn.getcmdline()") == line
+        end, 5),
+        keys .. " did not give " .. line .. " but " .. child:lua("return vim.fn.getcmdline()")
+      )
+      child:lua("vim.cmd.redraw()")
+      return child:lua("return State()")
+    end
+    for _, menu in ipairs({ "pum", "fuzzy,pum" }) do
+      child:lua("vim.o.wildoptions = ...", menu)
+      local open = type(":highlight @menu<Tab>", "highlight @menu")
+      T.eq(open.menu[1], 1, "the completion menu is open: " .. menu)
+      T.eq(child:lua("return Read()"), { 0x123456, true, 0 }, "colour, {} and events: " .. menu)
+      child:lua("vim.cmd.redraw()")
+      T.eq(child:lua("return State()"), open, menu)
+      local nextone = type("<Tab>", "highlight @menu.empty")
+      T.eq(nextone.menu[1], 1, "the menu goes on to its next entry: " .. menu)
+      type("<Esc>", "")
+    end
+  end)
+  child:close()
+  if not ok then
+    error(err, 0)
+  end
 end)
 
 for _, up in ipairs({ false, true }) do
