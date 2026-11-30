@@ -447,11 +447,14 @@ T.it("T from a floating chat, and the window moved to another tab by the API, ke
   end
   with_child(30, { before = "vim.o.showtabline = 2" }, function(c)
     local before = c.state()
-    c.lua([[
+    c.lua(
+      [[
       vim.cmd("tabnew")
       vim.api.nvim_win_set_config(win, { split = "right", win = vim.api.nvim_get_current_win() })
       vim.api.nvim_win_set_width(win, ...)
-    ]], before.size.chat[1])
+    ]],
+      before.size.chat[1]
+    )
     c.settle()
     c.lua("require('obelus.chatview').refresh()")
     local s = c.state()
