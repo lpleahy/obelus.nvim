@@ -75,8 +75,27 @@ local function blend(fg, bg, alpha)
   return r * 65536 + g * 256 + b
 end
 
+-- A group's definition with its links followed, as nvim_get_hl's link = false does,
+-- but never through a window's 'winhighlight': link = false resolves through the
+-- CURRENT window's remaps, so from a reply box (Normal mapped to ObelusInput) the
+-- theme's Normal reads back as our own group. A one-step read ignores the remaps.
+local function theme_hl(name)
+  for _ = 1, 100 do -- nvim's own limit on a chain of links
+    local h = vim.api.nvim_get_hl(0, { name = name })
+    local parent = next(h) == nil and name:match("^(@.+)%.[^.]*$")
+    if h.link then
+      name = h.link
+    elseif parent and next(theme_hl(parent)) and not vim.api.nvim_get_hl(0, {})[name] then
+      name = parent -- an unset @a.b is @a; one set to {} (listed in the full table) is not
+    else
+      return h
+    end
+  end
+  return {}
+end
+
 local function color(name, attr)
-  local ok, h = pcall(vim.api.nvim_get_hl, 0, { name = name, link = false })
+  local ok, h = pcall(theme_hl, name)
   if ok and h and h[attr] then
     return h[attr]
   end

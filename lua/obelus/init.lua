@@ -992,8 +992,9 @@ end
 ---Set (true / false) or toggle (nil) the plain look, render.transparent, for this
 ---session only: it starts from the configured value, survives a re-run of setup()
 ---(config.ui.transparent) and is never saved (not to your config, not to the review
----files). The highlight groups are re-derived and every open surface (sidebar/popup,
----hover preview, margin, bands, api.open_chat views) repaints at once.
+---files). The highlight groups are re-derived, which recolours api.open_chat views in
+---place, and the other open surfaces (sidebar/popup, hover preview, margin, bands)
+---repaint at once.
 ---@param on? boolean
 function M.set_transparent(on)
   if on == nil then
@@ -1001,20 +1002,7 @@ function M.set_transparent(on)
   end
   config.ui.transparent = on
   config.options.render.transparent = on -- the flag every surface reads
-  -- the palette probes the theme's Normal, and nvim_get_hl resolves through the
-  -- CURRENT window's winhighlight: run from the reply box or a plain-look chat
-  -- (Normal remapped to an Obelus group) it would read our own groups back. So
-  -- derive from a window without a remap when the current one has one.
-  local plain = vim.api.nvim_get_current_win()
-  if vim.wo[plain].winhighlight ~= "" then
-    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-      if vim.wo[w].winhighlight == "" and vim.api.nvim_win_get_config(w).relative == "" then
-        plain = w
-        break
-      end
-    end
-  end
-  vim.api.nvim_win_call(plain, highlights)
+  highlights()
   pcall(function()
     require("obelus.panel").retint()
   end)
@@ -1022,9 +1010,9 @@ function M.set_transparent(on)
     package.loaded["obelus.margin"].retint()
   end
   render.render_all()
-  if package.loaded["obelus.chatview"] then
-    package.loaded["obelus.chatview"].refresh()
-  end
+  -- api.open_chat's views are NOT repainted: they draw with group names alone, so
+  -- the re-derived groups recolour them on the next redraw. A repaint would reseat
+  -- a followed history and move its cursor.
   vim.notify("obelus: plain look " .. (on and "on" or "off"), vim.log.levels.INFO)
 end
 
