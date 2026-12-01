@@ -1819,22 +1819,28 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     any direction. Only `maximize` sizes your window: a size you set stays,
     and the box fits it. In the reply box, the keys and commands that size
     a window (|window-resize|: CTRL-W with < > + - _ or |, `z{height}<CR>`,
-    |:resize|, |:wincmd|) size the chat window, with their counts, also
-    from your mappings (keys, <Cmd>, a <Plug> chain), after a bar, and in
-    an |:execute| of one plain string. A command with a range sizes only
-    the window it names. In a mapping to a Lua function or an expression,
-    a size command written out as one plain string is used
-    (`vim.cmd("resize 12")`). A command put together when it runs, or two
-    that both fit what happened, change nothing: the box goes back to its
-    size and the chat window keeps its own. So does any other change to
-    the box, a plugin's included. Of a longer command line, and of such a
-    mapping, only a command that changes the box's size is used. The keys
+    |:resize|, |:wincmd|) size the chat window, with their counts. That
+    includes a command line with nothing but size commands, an |:execute|
+    of one plain string, a macro, and a mapping to those keys, to a ":" or
+    <Cmd> command like these, or (through <Plug>) to such a mapping. A
+    command with a range sizes only the window it names. Anything else
+    that sizes the box changes nothing: the box goes back to its size and
+    the chat window keeps its own. That is a mapping to a Lua function
+    (also `vim.cmd("resize +2")`: map `<Cmd>resize +2<CR>` instead), a
+    mapping with an expression that gives a <Cmd>, a command line with any
+    other command (`:resize 12 | let g:x = 1`), |:normal|, a Vim script
+    function, or a plugin. A size key run together with one of these, or
+    two sizes that both fit what happened, can change nothing too. The keys
     that move or equalize windows go to the chat window too (`wincmd`,
-    |obelus-config-keys.chat|), as do `:wincmd` H, J, K, L and T, with a
-    count. `:wincmd` r, R or x, and those keys with a count typed after
+    |obelus-config-keys.chat|), as does `:wincmd` T. So does `:wincmd` H,
+    J, K or L, with its count, if it is the only command in what is read as
+    above. Any other such move (from a Lua function, or with a count put
+    together when it runs) only gives a message, and the windows stay as
+    they are. `:wincmd` r, R or x, and those keys with a count typed after
     CTRL-W, only give |E5602|. CTRL-W T keeps the view, with its box, in
-    the new tab. A resize alone does not stop following the bottom, and a
-    view that follows goes back to it. In the reply box,
+    the new tab. A resize alone does not stop following the bottom, and
+    a view that follows is where you left it, or at the bottom, when you
+    come back to its tab. In the reply box,
     |obelus-config-keys.band_scroll| (`<A-u>`/`<A-d>`) scrolls the
     conversation half a page, in normal and insert mode. Scrolling up stops
     following the bottom. `pin` (|obelus-config-keys.chat|, `<M-b>`, in the

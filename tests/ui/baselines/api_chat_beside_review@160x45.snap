@@ -407,13 +407,13 @@ B3 ns=obelus_panel (30)
 + buf([scratch]) i <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
 + buf([scratch]) i <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#8202cf568f4a>
 + buf([scratch]) i <C-V>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#a3bcc317e616>
-+ buf([scratch]) i <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#6c4de2f36c84>
++ buf([scratch]) i <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#888408e94dc3>
 + buf([scratch]) i <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#74b6fa65c388>
-+ buf([scratch]) i <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a1955ad8c29e>
-+ buf([scratch]) i <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a207170c84df>
++ buf([scratch]) i <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#dc85aecfb388>
++ buf([scratch]) i <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#86e1844f7f57>
 + buf([scratch]) i <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#abd350678fc4>
 + buf([scratch]) i <M-s>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#2f55e5af6e25>
-+ buf([scratch]) i <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a207170c84df>
++ buf([scratch]) i <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#86e1844f7f57>
 + buf([scratch]) i <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#6311a391f64b>
 + buf([scratch]) i <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#3019ea8f08c4>
 + buf([scratch]) i <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#361c0665b787>
@@ -426,31 +426,31 @@ B3 ns=obelus_panel (30)
 + buf([scratch]) n <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
 + buf([scratch]) n <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#8202cf568f4a>
 + buf([scratch]) n <C-V>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#a3bcc317e616>
-+ buf([scratch]) n <C-W><C-R>  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W><C-X>  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>=  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>H  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>J  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>K  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>L  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>R  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>T  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>r  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <C-W>x  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#f18aeefb0350>
-+ buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#960001240746>
++ buf([scratch]) n <C-W><C-R>  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W><C-X>  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>=  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>H  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>J  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>K  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>L  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>R  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>T  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>r  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <C-W>x  desc="obelus: window command on the chat window" silent=1 noremap=1 nowait=0 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#5fc79ef8f559>
++ buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#6cf77f8024ce>
 + buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#2852a94eb5e4>
 + buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#dc28eb972410>
 + buf([scratch]) n <Esc>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#1067af107fd7>
 + buf([scratch]) n <Esc>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#aaaab2dafeb5>
 + buf([scratch]) n <Esc>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#bf4bdf89a57a>
-+ buf([scratch]) n <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#6c4de2f36c84>
++ buf([scratch]) n <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#888408e94dc3>
 + buf([scratch]) n <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#74b6fa65c388>
-+ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a1955ad8c29e>
-+ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a2a0cb5f4c94>
-+ buf([scratch]) n <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a207170c84df>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4257ea7c2a65>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#dc85aecfb388>
++ buf([scratch]) n <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#86e1844f7f57>
 + buf([scratch]) n <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#abd350678fc4>
 + buf([scratch]) n <M-s>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#2f55e5af6e25>
-+ buf([scratch]) n <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#a207170c84df>
++ buf([scratch]) n <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#86e1844f7f57>
 + buf([scratch]) n <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#6311a391f64b>
 + buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#3019ea8f08c4>
 + buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#b2b1aa83c8d5>
@@ -466,8 +466,8 @@ B3 ns=obelus_panel (30)
 + buf([scratch]) n R  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#03cfc1751115>
 + buf([scratch]) n W  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#95e2635ee9ab>
 + buf([scratch]) n W  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#3b82a0b688fa>
-+ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c5c16ce069dc>
-+ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c5c16ce069dc>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4e04e350689b>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4e04e350689b>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#37601c40cc19>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#be361c2ee7b4>
 + buf([scratch]) n dd  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#e4492c1df2ce>
@@ -480,7 +480,7 @@ B3 ns=obelus_panel (30)
 + buf([scratch]) n r  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#46f868fecf5f>
 + buf([scratch]) n x  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#1ac9f92e51ff>
 + buf([scratch]) n zz  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#d3d70953c5a9>
-## registry changes since setup: autocmds (26)
+## registry changes since setup: autocmds (28)
 + <ungrouped> BufWipeout pattern="<buffer>" buffer=[scratch]  once=true desc=nil run=<lua <REPO>/lua/obelus/mention.lua#b2b407aabe49>
 + <ungrouped> TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/mention.lua#4e7501d2c11d>
 + <ungrouped> TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/panel.lua#d8588d9c67e0>
@@ -489,19 +489,21 @@ B3 ns=obelus_panel (30)
 + nvim.treesitter.query_cache_reset OptionSet pattern="runtimepath" buffer=-  once=false desc=nil run=<lua <VIMRUNTIME>/lua/vim/treesitter/query.lua#e41c300af5c0>
 + obelus_api BufWinEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ae060f3c34c0>
 + obelus_api BufWipeout pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ddd5dcf5adec>
-+ obelus_chatview CmdlineLeave pattern=":" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a93719a63d98>
-+ obelus_chatview SafeState pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#4b83bde7f2c1>
++ obelus_chatview CmdlineLeave pattern=":" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#e80c8f16c698>
++ obelus_chatview SafeState pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#9061ae3c6d36>
++ obelus_chatview TabEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#595e142eeb4b>
++ obelus_chatview TabLeave pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#595e142eeb4b>
 + obelus_chatview TabNew pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
 + obelus_chatview TabNewEntered pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
-+ obelus_chatview WinResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#6ca8f5cbb7ee>
++ obelus_chatview WinResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a5feb131f0cc>
 + obelus_chatview_1 BufWipeout pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#7a562bb5183c>
-+ obelus_chatview_1 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#1fb0ec6df581>
-+ obelus_chatview_1 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#1fb0ec6df581>
-+ obelus_chatview_1 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ec87aba6b27e>
-+ obelus_chatview_1 WinClosed pattern="<win [scratch] split>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#f9a9497d5a7c>
-+ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#99f192a59c47>
++ obelus_chatview_1 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#eaf46a0a3cbb>
++ obelus_chatview_1 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#eaf46a0a3cbb>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ce4c7ca7349e>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] split>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#4e70ab92af1d>
++ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#87ad0cf798eb>
 + obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#cd9b1651c800>
-+ obelus_chatview_1 WinScrolled pattern="<win [scratch] split>" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#30b11a3ed5e6>
++ obelus_chatview_1 WinScrolled pattern="<win [scratch] split>" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a3de9f6ff85a>
 + obelus_panel CursorMoved pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/panel.lua#e92124b30ac6>
 + obelus_panel VimResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/panel.lua#97d7d30727c3>
 + obelus_panel WinClosed pattern="<win [scratch] split>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/panel.lua#baf94255e8b9>
