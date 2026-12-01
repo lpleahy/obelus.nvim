@@ -532,6 +532,7 @@ local SIZES = {
   ":4wincmd ><CR>",
   ":silent! resize -7<CR>",
   ":resize 12<Esc>",
+  ":resize 3<Esc>",
   ":3resize 5<CR>",
 }
 
@@ -609,7 +610,7 @@ T.it("sizes: a box that Neovim left at another size is put right, whatever chang
   end)
 end)
 
-T.it("sizes: a map in the box that changes the screen or the chat window sizes nothing twice", function()
+T.it("sizes: a map in the box that changes the screen or the chat window does what it does from the history", function()
   for _, rhs in ipairs({
     "function() vim.o.columns = 60 end",
     "function() vim.o.lines = 12 end",
@@ -619,9 +620,6 @@ T.it("sizes: a map in the box that changes the screen or the chat window sizes n
     local got = {}
     for _, where in ipairs({ "history", "input" }) do
       with_child(30, opts, function(c)
-        if where == "history" then
-          c.lua("vim.keymap.set('n', '<F5>', loadstring('return ' .. ...)())", (rhs:gsub(" vim.cmd%(.*%) end", " end")))
-        end
         c.focus(where)
         got[where] = c.keys("<F5>")
       end)
@@ -790,12 +788,11 @@ T.it("moves: the maps follow keys.chat.wincmd and give way to the user's own <C-
     c.keys("<C-w>rr")
     T.eq(c.lua("return hit"), "rr")
   end)
-  -- one made after the chat opened counts from the next time the box is entered
+  -- one made in the history counts at once, also for keys typed ahead
   with_child(2, nil, function(c)
-    c.lua("vim.keymap.set('n', '<C-w>H', function() hit = 'H' end)")
     c.focus("history")
-    c.focus("input")
-    T.eq(c.keys("<C-w>H").layout, "row(plan,chat)")
+    c.lua("vim.keymap.set('n', '<C-w>H', function() hit = 'H' end)")
+    T.eq(c.keys("<Tab><C-w>H").layout, "row(plan,chat)")
     T.eq(c.lua("return hit"), "H")
   end)
 end)
@@ -812,4 +809,352 @@ T.it("moves: insert mode's <C-w> still deletes a word; wincmd h l p w from the b
       T.eq(c.keys("<C-w>l").cur, "box", "back with l after " .. k)
     end
   end)
+end)
+
+-- 4. the review's findings F1 to F8 ------------------------------------------
+
+T.it("F1: a plugin that sizes the box while a key runs in it never sizes the chat", function()
+  for _, key in ipairs({ "l", "x", "<F5>" }) do
+    for _, rows in ipairs({ 8, 1 }) do
+      with_child(30, { below = true }, function(c)
+        c.focus("input")
+        c.lua(
+          [[
+            h.set_draft("abcdef")
+            vim.keymap.set("n", "<F5>", function() vim.cmd("normal! l") end)
+            ran = 0
+            local rows = ...
+            vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged" }, {
+              buffer = h.bufs().input,
+              callback = function()
+                ran = ran + 1
+                vim.api.nvim_win_set_height(box(), rows)
+              end,
+            })
+          ]],
+          rows
+        )
+        local before = c.state()
+        c.lua("ran = 0")
+        local s, what = c.keys(key), key .. ", " .. rows .. " rows"
+        T.ok(c.lua("return ran") > 0, what .. ": the plugin did not run")
+        T.eq({ s.size, s.layout, s.fits, s.box }, { before.size, before.layout, true, { 68, 3 } }, what)
+      end)
+    end
+  end
+end)
+
+T.it("F2: a global map made while the box has focus runs, with nowait and without", function()
+  for _, nowait in ipairs({ false, true }) do
+    for _, later in ipairs({ 0, 20 }) do
+      with_child(2, nil, function(c)
+        c.focus("input")
+        local before = c.state()
+        c.lua(
+          [[
+            local nowait, later = ...
+            hit = 0
+            local function map()
+              vim.keymap.set("n", "<C-w>H", function() hit = hit + 1 end, { nowait = nowait })
+            end
+            if later > 0 then vim.defer_fn(map, later) else map() end
+          ]],
+          nowait,
+          later
+        )
+        vim.wait(80)
+        local s = c.keys("<C-w>H")
+        T.eq({ c.lua("return hit"), s.layout, s.size }, { 1, before.layout, before.size })
+        -- without theirs, ours is back
+        c.lua("vim.keymap.del('n', '<C-w>H')")
+        T.eq(c.keys("<C-w>H").layout, "row(chat,plan)")
+      end)
+    end
+  end
+end)
+
+T.it("F2: a nowait <C-w> map made while the box has focus does not wait for a second key", function()
+  with_child(2, { before = "vim.o.timeoutlen = 1200" }, function(c)
+    c.focus("input")
+    local before = c.state()
+    c.lua([[
+      vim.keymap.set("n", "<F8>", function() from = vim.uv.hrtime() end)
+      vim.keymap.set("n", "<C-w>", function() took = (vim.uv.hrtime() - from) / 1e6 end, { nowait = true })
+    ]])
+    c.settle()
+    c.send("<F8><C-w>")
+    vim.wait(1600) -- past 'timeoutlen'
+    local s = c.state()
+    local took = c.lua("return took")
+    T.ok(type(took) == "number" and took < 500, "the map ran after " .. tostring(took) .. " ms")
+    T.eq({ s.layout, s.size }, { before.layout, before.size })
+  end)
+end)
+
+T.it("F3: a digit that belongs to a mark command is no count", function()
+  for _, keys in ipairs({
+    "g'5<C-w>+",
+    "g`5<C-w>+",
+    "2g'5<C-w>+",
+    "gr5<C-w>+",
+    "'5<C-w>+",
+    "f<C-w><C-w>+",
+    "zug<C-w>+",
+    "ma<C-w>+",
+  }) do
+    local got = {}
+    for _, where in ipairs({ "history", "input" }) do
+      with_child(30, { below = true, chat = { close_esc = false } }, function(c)
+        c.lua("h.set_draft('abc')")
+        c.focus(where)
+        -- (the history takes no text and has other marks: the size key alone)
+        got[where] = c.keys(where == "history" and "<C-w>+" or keys)
+      end)
+    end
+    T.eq(got.input.size, got.history.size, keys)
+    T.ok(got.input.fits, keys)
+  end
+end)
+
+T.it("F4: a resize with a range sizes the window it names and no other", function()
+  with_child(30, { below = true }, function(c)
+    c.focus("input")
+    local before = c.state()
+    local nr = c.lua("return { box = vim.fn.winnr(), chat = vim.fn.win_id2win(h.win()) }")
+    for _, line in ipairs({
+      ":%dresize 8<CR>",
+      ":%dresize 8 | echo<CR>",
+      ":vertical %dresize 30<CR>",
+      ":%dresize +5<CR>",
+    }) do
+      local s = c.keys(line:format(nr.box))
+      T.eq({ s.size, s.box, s.fits }, { before.size, before.box, true }, line .. " on the box")
+    end
+    local s = c.keys((":%dresize 14<CR>"):format(nr.chat))
+    T.eq({ s.size.chat, s.fits, s.cur }, { { before.size.chat[1], 14 }, true, "box" }, "on the chat")
+    s = c.keys((":vertical %dresize 50<CR>"):format(nr.chat))
+    T.eq({ s.size.chat, s.fits, s.cur }, { { 50, 14 }, true, "box" }, "on the chat's width")
+  end)
+end)
+
+T.it("F5: a hook that closes the old window during :tab split ends the view, once", function()
+  for _, event in ipairs({ "WinNew", "WinEnter", "TabNew", "TabEnter", "TabNewEntered" }) do
+    for _, script in ipairs({ false, true }) do
+      with_child(30, { below = true }, function(c)
+        c.focus("history")
+        c.lua(
+          [[
+            local event, script = ...
+            old = h.win()
+            if script then
+              vim.cmd(("autocmd %s * ++once ++nested call win_gotoid(%d) | close"):format(event, old))
+            else
+              vim.api.nvim_create_autocmd(event, {
+                once = true,
+                nested = true,
+                callback = function()
+                  vim.api.nvim_set_current_win(old)
+                  vim.api.nvim_win_close(old, true)
+                end,
+              })
+            end
+          ]],
+          event,
+          script
+        )
+        c.send(":tab split<CR>")
+        c.settle()
+        local got = c.lua("return { h.valid(), closed, vim.api.nvim_win_is_valid(old) }")
+        T.eq(got, { false, { "window" }, false }, event .. (script and ", Vim script" or ", Lua"))
+      end)
+    end
+  end
+end)
+
+T.it("F5: closing the old window from the new tab is no move, also with TabNewEntered ignored", function()
+  with_child(30, { below = true, before = "vim.o.eventignore = 'TabNewEntered'" }, function(c)
+    c.focus("history")
+    local old = c.lua("old = h.win() return old")
+    c.send((":tab split | call nvim_win_close(%d, v:true)<CR>"):format(old))
+    c.settle()
+    T.eq(c.lua("return { h.valid(), closed, vim.api.nvim_win_is_valid(old) }"), { false, { "window" }, false })
+  end)
+end)
+
+T.it("F5: T run by a Lua map, a Vim script function and a sourced script keeps the view", function()
+  for _, before in ipairs({
+    "vim.keymap.set('n', '<F5>', function() vim.cmd('wincmd T') end)",
+    "vim.cmd('function! G() \\n wincmd T \\n endfunction') vim.keymap.set('n', '<F5>', '<Cmd>call G()<CR>')",
+    [[
+      local path = vim.fn.tempname() .. ".vim"
+      vim.fn.writefile({ "wincmd T" }, path)
+      vim.keymap.set("n", "<F5>", "<Cmd>source " .. path .. "<CR>")
+    ]],
+  }) do
+    for _, where in ipairs({ "history", "input" }) do
+      with_child(30, { below = true, before = before }, function(c)
+        c.focus(where)
+        local s, what = c.keys("<F5>"), before .. ", " .. where
+        T.eq({ s.tabs, s.layout, s.valid, s.closed }, { 2, "chat", true, 0 }, what)
+        T.eq({ s.boxes, s.same_tab, s.fits }, { 1, true, true }, what)
+      end)
+    end
+  end
+end)
+
+T.it("F5: a hook that runs keys, redraws or waits does not break a real T", function()
+  for _, event in ipairs({ "WinNew", "WinEnter", "TabNew", "TabEnter" }) do
+    for _, body in ipairs({ "vim.cmd('normal! zz')", "vim.cmd('redraw')", "vim.wait(20)" }) do
+      for _, where in ipairs({ "history", "input" }) do
+        with_child(30, { below = true }, function(c)
+          c.focus(where)
+          c.lua(
+            "local event, body = ... vim.api.nvim_create_autocmd(event, { callback = function() load(body)() end })",
+            event,
+            body
+          )
+          c.send("<C-w>T")
+          vim.wait(200) -- a hook that waits also answers RPC, in the middle of the move
+          local s, what = c.state(), event .. ", " .. body .. ", " .. where
+          T.eq({ s.tabs, s.layout, s.valid, s.closed }, { 2, "chat", true, 0 }, what)
+          T.eq({ s.boxes, s.same_tab, s.fits }, { 1, true, true }, what)
+        end)
+      end
+    end
+  end
+end)
+
+T.it("F6: a size written in a map is exact, however the map runs it", function()
+  local plug = "vim.keymap.set('n', '<F5>', '<Plug>(Size)', { remap = true }) vim.keymap.set('n', '<Plug>(Size)', "
+  for _, before in ipairs({
+    "vim.keymap.set('n', '<F5>', function() vim.cmd('resize 12') end)",
+    "vim.keymap.set('n', '<F5>', function() vim.cmd('vertical resize 50') end)",
+    "vim.keymap.set('n', '<F5>', function() vim.cmd('12wincmd _') end)",
+    "vim.keymap.set('n', '<F5>', function() return '<Cmd>resize 12<CR>' end, { expr = true })",
+    "vim.keymap.set('n', '<F5>', function() return '12<C-w>_' end, { expr = true })",
+    "vim.keymap.set('n', '<F5>', function() return ':resize +2<CR>' end, { expr = true })",
+    [[vim.cmd("nnoremap <expr> <F5> '<Cmd>resize 12<CR>'")]],
+    [[vim.cmd('nnoremap <expr> <F5> "\\<Cmd>resize 12\\<CR>"')]],
+    plug .. "'<Cmd>resize 12<CR>')",
+    plug .. "function() vim.cmd('resize 12') end)",
+    "vim.keymap.set('n', '<F5>', '<Cmd>resize 12 | vertical resize 50<CR>')",
+    [[vim.keymap.set('n', '<F5>', '<Cmd>execute "resize 12"<CR>')]],
+  }) do
+    for _, opts in ipairs({ { below = true, before = before }, { float = true, before = before } }) do
+      local from_history, from_box = both("<F5>", opts)
+      local what = before .. (opts.float and " (float)" or "")
+      T.eq({ from_box.size, from_box.layout }, { from_history.size, from_history.layout }, what)
+      T.ok(from_box.fits, what)
+    end
+  end
+end)
+
+T.it("F6: a size in a longer command line, an :execute, z{height}<CR> and several keys is exact", function()
+  for _, keys in ipairs({
+    ":execute 'resize 12'<CR>",
+    ':execute "vertical resize 50"<CR>',
+    ":resize 12 | let g:x = 1<CR>",
+    ":let g:x = 1 | resize 12<CR>",
+    ":resize 12 | vertical resize 50<CR>",
+    ":resize 12 | resize +3<CR>",
+    "z12<CR>",
+    "z5<CR>",
+    "3<C-w>+2<C-w>-",
+    ":normal! 2<C-v><C-w>+3<C-v><C-w>+<CR>",
+  }) do
+    for _, opts in ipairs({ { below = true }, { float = true } }) do
+      local from_history, from_box = both(keys, opts)
+      local what = keys .. (opts.float and " (float)" or "")
+      T.eq({ from_box.size, from_box.layout }, { from_history.size, from_history.layout }, what)
+      T.ok(from_box.fits, what)
+    end
+  end
+end)
+
+T.it("F6: a size that cannot be read leaves the chat alone", function()
+  for _, before in ipairs({
+    "vim.keymap.set('n', '<F5>', function() vim.cmd('resize ' .. (6 * 2)) end)",
+    "vim.keymap.set('n', '<F5>', function() vim.api.nvim_win_set_height(0, 12) end)",
+    -- not run, and the box has three rows already
+    "vim.keymap.set('n', '<F5>', function() if vim.g.x then vim.cmd('resize 3') end end)",
+    -- either string explains 3 rows becoming 12: one means 12 rows, one nine more
+    "vim.keymap.set('n', '<F5>', function() vim.cmd(vim.g.x and 'resize +9' or 'resize 12') end)",
+    "vim.cmd('function! G() \\n let n = 12 \\n execute \"resize\" n \\n endfunction') vim.keymap.set('n', '<F5>', '<Cmd>call G()<CR>')",
+  }) do
+    with_child(30, { below = true, before = before }, function(c)
+      c.focus("input")
+      local was = c.state()
+      local s = c.keys("<F5>")
+      T.eq({ s.size, s.layout, s.fits, s.box }, { was.size, was.layout, true, was.box }, before)
+    end)
+  end
+end)
+
+T.it("F7: counted moves do what they do from the history, or are refused with nothing changed", function()
+  for _, keys in ipairs({ "<C-w>2x", "<C-w>2r", "<C-w>2R", "2<C-w>2r", "3<C-w>2R", "2<C-w>x", "2<C-w>r" }) do
+    local from_history, from_box, got = both(keys, { below = true })
+    if (from_box.err or ""):find("E5602", 1, true) then
+      local was = got.input.before
+      T.eq({ from_box.size, from_box.layout }, { was.size, was.layout }, keys .. ", refused")
+    else
+      T.eq({ from_box.size, from_box.layout }, { from_history.size, from_history.layout }, keys)
+    end
+    T.ok(from_box.fits, keys)
+  end
+  for _, before in ipairs({ "", "vim.o.equalalways = false" }) do
+    for _, keys in ipairs({
+      ":12wincmd J<CR>",
+      ":2wincmd J<CR>",
+      ":12wincmd K<CR>",
+      ":2wincmd K<CR>",
+      ":30wincmd L<CR>",
+      ":2wincmd L<CR>",
+      ":30wincmd H<CR>",
+      ":wincmd J<CR>",
+      "<C-w>12J",
+      "<C-w>30L",
+      "2<C-w>6K",
+      "12<C-w>J",
+    }) do
+      local from_history, from_box = both(keys, { below = true, before = before })
+      local what = keys .. " " .. before
+      T.eq({ from_box.layout, from_box.size }, { from_history.layout, from_history.size }, what)
+      T.eq({ from_box.boxes, from_box.floats, from_box.cur, from_box.fits }, { 1, 1, "box", true }, what)
+    end
+  end
+end)
+
+T.it("F8: a following view that Neovim scrolled past its end is seated again; a scroll up still stops it", function()
+  for _, long in ipairs({ true, false }) do
+    with_child(long and 8 or 30, { below = true, long = long }, function(c)
+      c.focus("history")
+      local before = c.state()
+      seated(before, "open")
+      -- (as on the way back to a tab: the last line still shows)
+      c.lua("vim.api.nvim_win_call(h.win(), function() vim.fn.winrestview({ topline = vim.fn.line('$') - 6 }) end)")
+      local s = c.state()
+      seated(s, "scrolled past its end")
+      T.eq(s.top, before.top)
+      s = c.keys("5<C-y>")
+      T.ok(not s.bottom, "a scroll up")
+      c.lua("require('obelus.chatview').refresh()")
+      T.eq(c.state().top, s.top)
+    end)
+  end
+end)
+
+T.it("F8: the view is at its bottom after <C-w>_, other windows and another tab", function()
+  for _, where in ipairs({ "input", "history" }) do
+    for n = 1, 4 do
+      with_child(n, { long = true }, function(c)
+        c.focus(where)
+        local before = c.state()
+        for _, keys in ipairs({ "<C-w>_", "<C-w>w", "<C-w>p", ":tabnew<CR>", ":tabclose<CR>" }) do
+          c.keys(keys)
+        end
+        local s = c.state()
+        T.eq({ s.size, s.top, s.under }, { before.size, before.top, before.under }, where .. ", " .. n .. " turns")
+      end)
+    end
+  end
 end)

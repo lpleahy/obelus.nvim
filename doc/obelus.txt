@@ -693,7 +693,8 @@ keys.chat                                            *obelus-config-keys.chat*
                                (|obelus-api-chat| only): the key acts on
                                the chat window, not on the box. A key that
                                one of your own mappings starts with or
-                               starts is left to yours. `false` maps none
+                               starts is left to yours, also one made
+                               while you are in the box. `false` maps none
 
     Example: >lua
         keys = { chat = { close = "x", wrap = false } }
@@ -1817,18 +1818,23 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     from: Neovim moves out of a floating window to the previous window, in
     any direction. Only `maximize` sizes your window: a size you set stays,
     and the box fits it. In the reply box, the keys and commands that size
-    a window (|window-resize|: CTRL-W with < > + - _ or |, |:resize|,
-    |:wincmd|, and your mappings of them) size the chat window. Of a
-    mapping to a Lua function, and of a command line with more than one
-    command, only the change it makes to the box is known, and the chat
-    window changes by as much: `resize +2` works there, but `resize 12`
-    does not give 12 rows, and a box of three rows can shrink by only two
-    at a time. The keys
+    a window (|window-resize|: CTRL-W with < > + - _ or |, `z{height}<CR>`,
+    |:resize|, |:wincmd|) size the chat window, with their counts, also
+    from your mappings (keys, <Cmd>, a <Plug> chain), after a bar, and in
+    an |:execute| of one plain string. A command with a range sizes only
+    the window it names. In a mapping to a Lua function or an expression,
+    a size command written out as one plain string is used
+    (`vim.cmd("resize 12")`). A command put together when it runs, or two
+    that both fit what happened, change nothing: the box goes back to its
+    size and the chat window keeps its own. So does any other change to
+    the box, a plugin's included. Of a longer command line, and of such a
+    mapping, only a command that changes the box's size is used. The keys
     that move or equalize windows go to the chat window too (`wincmd`,
-    |obelus-config-keys.chat|), as do a typed `:wincmd` H, J, K, L and T;
-    a typed `:wincmd` r, R or x only gives |E5602|. CTRL-W T keeps the
-    view, with its box, in the new tab. A resize alone does not change
-    whether the view follows the bottom. In the reply box,
+    |obelus-config-keys.chat|), as do `:wincmd` H, J, K, L and T, with a
+    count. `:wincmd` r, R or x, and those keys with a count typed after
+    CTRL-W, only give |E5602|. CTRL-W T keeps the view, with its box, in
+    the new tab. A resize alone does not stop following the bottom, and a
+    view that follows goes back to it. In the reply box,
     |obelus-config-keys.band_scroll| (`<A-u>`/`<A-d>`) scrolls the
     conversation half a page, in normal and insert mode. Scrolling up stops
     following the bottom. `pin` (|obelus-config-keys.chat|, `<M-b>`, in the

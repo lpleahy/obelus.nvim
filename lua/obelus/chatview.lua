@@ -222,20 +222,18 @@ end
 -- nvim_win_set_config, getwininfo() puts the box one parent offset too far
 -- right, and a cursor plugin reading it then (smear-cursor) jumps there.
 -- `size` is the box's real size then (Neovim may have made it smaller than
--- cfg): a box that has another one now was resized by something else. `chat`
--- and `screen` are the sizes it was last checked against (see pass_size).
+-- cfg): a box that has another one now was resized by something else.
 local function place_box(v)
   if win_ok(v.iwin) and live(v) then
     local cfg, p = box_cfg(v), v.placed
     local here = vim.api.nvim_win_get_tabpage(v.iwin) == vim.api.nvim_win_get_tabpage(v.win)
     local same = here and p and p.win == v.iwin and vim.deep_equal(p.cfg, cfg)
-    if not (same and vim.deep_equal(p.size, size_of(v.iwin))) then
-      if not pcall(vim.api.nvim_win_set_config, v.iwin, cfg) then
-        return
-      end
+    if same and vim.deep_equal(p.size, size_of(v.iwin)) then
+      return
+    end
+    if pcall(vim.api.nvim_win_set_config, v.iwin, cfg) then
       v.placed = { win = v.iwin, cfg = cfg, size = size_of(v.iwin) }
     end
-    v.placed.chat, v.placed.screen = size_of(v.win), { vim.o.columns, vim.o.lines }
   end
 end
 
@@ -272,6 +270,18 @@ local function seat(v, content_row)
   vim.api.nvim_win_call(v.win, function()
     vim.wo.scrolloff = 0
     vim.fn.winrestview({ topline = top, topfill = topfill, lnum = math.max(content_row, top), col = 0, curswant = 0 })
+  end)
+end
+
+-- A following view that something scrolled (its last line still shows): back to
+-- its seat. The cursor stays, if its line shows there.
+local function reseat(v)
+  local top, topfill = seated_top(v)
+  vim.api.nvim_win_call(v.win, function()
+    local view = vim.fn.winsaveview()
+    if view.topline ~= top or view.topfill ~= topfill then
+      vim.fn.winrestview({ topline = top, topfill = topfill, lnum = math.max(view.lnum, top) })
+    end
   end)
 end
 
@@ -421,15 +431,25 @@ local function toggle_maximize(v)
 end
 
 -- <C-w>T (:wincmd T) opens the window's buffer in a new tab, closes the window
--- and only then fires TabNewEntered. `new_tab` is the new tab's window between
--- TabNew and TabNewEntered, so a window that closes in between was moved there;
--- after a :tab split, TabNewEntered has come before anything else can close.
+-- and only then fires TabNewEntered. `new_tab` is the new tab's window from
+-- TabNew to TabNewEntered. A window that closes in between was moved there,
+-- unless another autocommand closed it (a hook of :tab split can). This runs in
+-- WinClosed, the last item of <stack>. Before it, each function or script that
+-- called has its line, "function F[2]", and an autocommand has none (its words
+-- are translated): one there is the hook.
 local new_tab
 local function moved_to(buf)
   local w = new_tab
-  if win_ok(w) and vim.api.nvim_win_get_buf(w) == buf then
-    return vim.api.nvim_win_get_tabpage(w) ~= vim.api.nvim_get_current_tabpage() and w or nil
+  if not win_ok(w) or vim.api.nvim_win_get_buf(w) ~= buf then
+    return
   end
+  local items = vim.split(vim.fn.expand("<stack>"), "..", { plain = true })
+  for i = 1, #items - 1 do
+    if not items[i]:find("%[%d+%]$") then
+      return
+    end
+  end
+  return vim.api.nvim_win_get_tabpage(w) ~= vim.api.nvim_get_current_tabpage() and w or nil
 end
 
 -- A window command on the chat window, from its box: run in the history, as
@@ -453,7 +473,7 @@ local function window_cmd(v, cmd, count)
 end
 
 -- The moves that Neovim refuses, or makes of the box alone, in a float. The
--- size keys have no map: what they do to the box is passed on (pass_size).
+-- size keys have no map: they are read (key_plans) and passed on (pass_size).
 local WINDOW_KEYS = { ["<C-R>"] = "r", ["<C-X>"] = "x" }
 for _, k in ipairs({ "H", "J", "K", "L", "T", "r", "R", "x", "=" }) do
   WINDOW_KEYS[k] = k
@@ -462,7 +482,8 @@ local WINDOW_DESC = "obelus: window command on the chat window"
 
 -- Maps the box's WINDOW_KEYS (the box is current), leaving out each one that a
 -- map of the user or the caller starts with or starts: theirs runs, at once.
--- Done again each time the box is entered, for maps made since.
+-- Done again each time Neovim waits for a key in the box (SafeState), for maps
+-- made since, also by a timer or a plugin while the box has the focus.
 local function map_window_keys(v)
   local prefix = require("obelus.config").chat_key("wincmd", "<C-w>")
   for _, m in ipairs(vim.api.nvim_buf_get_keymap(v.ibuf, "n")) do
@@ -685,117 +706,274 @@ local function open_box(v)
       end
       -- an unmapped :wincmd T moved the box alone: put it back, then move the
       -- chat window
+      local count = (v.moves or {}).T or 0
       vim.schedule(function()
         if live(v) and win_ok(to) then
           open_box(v)
           vim.api.nvim_set_current_win(v.iwin)
           vim.api.nvim_win_close(to, true)
-          window_cmd(v, "T", 0)
+          window_cmd(v, "T", count)
         end
       end)
     end,
   })
 end
 
--- A size command of the user in the box goes to the chat window, and the box
--- fits that again. v.size_cmd is the command as the user gave it, for :resize;
--- without one (a Lua map) the box's own change is passed on. That only while a
--- typed key runs in the box and neither the chat window nor the screen changed:
--- anything else that sized the box is undone by place_box.
+-- Size commands that the user gives in the box go to the chat window, and the
+-- box fits that again. They are read from what the user runs: a plan is a list
+-- of steps, each { axis = 1 (width) or 2 (height), how = "+", "-" or "=", n }
+-- (no n: as much as fits), with the counts of its `moves` (H J K L T). It is
+-- `sure` if it is all that runs, not only what may. Only a plan that explains
+-- how the box changed is passed on: whatever else sized the box is undone by
+-- place_box, and never reaches the chat window.
+
+-- the size that `plan` makes of `size`, never over `most` (nil: no limit)
+local function sized(plan, size, most)
+  local out = { size[1], size[2] }
+  for _, step in ipairs(plan) do
+    local n = step.n or math.huge
+    if step.how ~= "=" then
+      n = out[step.axis] + (step.how == "+" and n or -n)
+    end
+    out[step.axis] = math.max(math.min(n, most and most[step.axis] or n), 1)
+  end
+  return out
+end
+
+-- v.asked has, for each command since the last look, the plans it may be. One
+-- that is not sure counts only if the box changed. Plans that would give the
+-- chat window different sizes are a guess: it stays as it is.
 local function pass_size(v)
-  local p, cmds = v.placed, { v.size_cmd }
-  v.size_cmd = nil
-  if not (live(v) and p and p.win == v.iwin and win_ok(v.iwin) and is_float(v.iwin)) then
+  local p, asked = v.placed, v.asked
+  v.asked, v.moves = nil, nil
+  if not (asked and live(v) and p and p.win == v.iwin and win_ok(v.iwin) and is_float(v.iwin)) then
     return
   end
-  if #cmds == 0 then
-    local now = size_of(v.iwin)
-    local same = vim.deep_equal(p.chat, size_of(v.win)) and vim.deep_equal(p.screen, { vim.o.columns, vim.o.lines })
-    if not (typing and same and vim.api.nvim_get_current_win() == v.iwin) then
-      return
-    end
-    for i, how in ipairs({ "vertical resize %+d", "resize %+d" }) do
-      if now[i] ~= p.size[i] then
-        cmds[#cmds + 1] = how:format(now[i] - p.size[i])
+  local plans = { { sure = true } }
+  for _, may in ipairs(asked) do
+    local longer = {}
+    for _, plan in ipairs(plans) do
+      for _, more in ipairs(may) do
+        local both = vim.list_extend(vim.list_slice(plan), more)
+        both.sure = plan.sure and more.sure
+        longer[#longer + 1] = both
       end
     end
+    if #longer > 64 then
+      return
+    end
+    plans = longer
   end
-  for _, cmd in ipairs(cmds) do
+  -- Neovim keeps a float and its border on the screen, above the command line
+  local most = { vim.o.columns - 2, vim.o.lines - vim.o.cmdheight - 2 }
+  local now, chat = size_of(v.iwin), size_of(v.win)
+  local changed = not vim.deep_equal(now, p.size)
+  local found, size
+  for _, plan in ipairs(plans) do
+    if #plan > 0 and (changed or plan.sure) and vim.deep_equal(sized(plan, p.size, most), now) then
+      local to = sized(plan, chat)
+      if found and not vim.deep_equal(to, size) then
+        return
+      end
+      found, size = found or plan, to
+    end
+  end
+  for _, step in ipairs(found or {}) do
+    local how = step.how == "=" and "" or step.how
     pcall(vim.api.nvim_win_call, v.win, function()
-      vim.cmd(cmd)
+      vim.cmd((step.axis == 1 and "vertical " or "") .. "resize " .. how .. (step.n or ""))
     end)
   end
 end
 
--- `cmd` is about to run in a view's box. It is passed on when the box changed
--- (WinResized), else once it is done: 3<C-w>_ changes no box of three rows.
-local function note_size_cmd(v, cmd)
-  v.size_cmd = cmd
+-- A command that may be any of `plans` is about to run in a view's box. It is
+-- passed on when the box changed (WinResized), else once it is done: 3<C-w>_
+-- changes no box of three rows.
+local function ask(v, plans)
+  local any = false
+  for _, plan in ipairs(plans) do
+    any = any or #plan > 0 or next(plan.moves) ~= nil
+  end
+  if not any then
+    return
+  end
+  v.asked, v.moves = v.asked or {}, v.moves or {}
+  table.insert(v.asked, plans)
+  for _, plan in ipairs(plans) do
+    for key, count in pairs(plan.moves) do
+      local old = v.moves[key]
+      v.moves[key] = (old == nil or old == count) and count or 0
+    end
+  end
+  local asked = v.asked
   vim.schedule(function()
-    if v.size_cmd == cmd then
+    if v.asked == asked then
       pass_size(v)
       paint(v)
     end
   end)
 end
 
--- wincmd `key` with `count` (0: none) as a :resize command, if it sizes
-local function wincmd_size(key, count)
-  local sign = ({ ["+"] = "+", ["-"] = "-", [">"] = "+", ["<"] = "-" })[key]
-  if sign or key == "_" or key == "|" then
-    local how = (key == ">" or key == "<" or key == "|") and "vertical resize " or "resize "
-    return how .. (sign and sign .. math.max(count, 1) or count > 0 and count or "")
+local function new_plan()
+  return { sure = true, moves = {} }
+end
+
+-- wincmd `key` with `count` (0: none), added to `plan`
+local WINCMD = { ["+"] = "+", ["-"] = "-", [">"] = "+", ["<"] = "-", ["_"] = "=", ["|"] = "=" }
+local function add_wincmd(plan, key, count)
+  local how = WINCMD[key]
+  if how then
+    local n = count > 0 and count or nil
+    if how ~= "=" then
+      n = n or 1
+    end
+    plan[#plan + 1] = { axis = key:find("[<>|]") and 1 or 2, how = how, n = n }
+  elseif key and key:find("^[HJKLT]$") then
+    plan.moves[key] = count
+  else
+    plan.sure = false
   end
 end
 
--- the size command that the command line `text` is, if it is only that
-local function line_size(text)
-  local ok, c = pcall(vim.api.nvim_parse_cmd, text, {})
-  if not ok or c.nextcmd ~= "" then
-    return
-  elseif c.cmd == "wincmd" then
-    return wincmd_size(c.args[1], c.count or 0)
-  elseif c.cmd == "resize" and #(c.range or {}) == 0 then -- (:3resize sizes window 3)
-    return (c.mods.vertical and "vertical resize " or "resize ") .. (c.args[1] or "")
-  end
-end
-
--- vim.on_key, for a key taken in a box: the size command it ends, if any. The
--- keys are the ones Neovim runs, so those of a map (5<C-w>+) are read as well.
-local COMMAND, CTRL_W = vim.keycode("<Cmd>"), vim.keycode("<C-w>")
-local before, after = "", nil -- the counts before and after <C-w> (nil: not typed yet)
-local argument = false -- `key` is the argument of the key before it (f5, "5)
-local function key_size(key, typed)
-  local mode = vim.api.nvim_get_mode().mode
-  if mode:find("^[nvV\22]") and not mode:find("^no") then
-    if argument then
-      argument = false
-      return
-    elseif not after and #key == 1 and ("fFtTrmgz[]'`@\""):find(key, 1, true) then
-      argument, before = true, ""
-      return
-    elseif key:find("^%d$") and (key ~= "0" or (after or before) ~= "") then
-      if after then
-        after = after .. key
-      else
-        before = before .. key
+-- the plan of a command line: its size commands, in order, also those after a
+-- bar and in an :execute of one plain string. One with a range names a window
+-- (:3resize), so it is no step.
+local function read_line(text, plan)
+  plan = plan or new_plan()
+  for _ = 1, 20 do
+    local ok, c = pcall(vim.api.nvim_parse_cmd, text, {})
+    if not ok then
+      break
+    end
+    local sign, n = (c.args and c.args[1] or ""):match("^([+-]?)(%d*)$")
+    -- (:let and :execute are among the commands that take the bar themselves)
+    local rest = c.nextcmd ~= "" and c.nextcmd or text:match("|(.*)$") or ""
+    local run = c.cmd == "execute"
+      and (
+        text:match("^[%s:]*exe%a*%s+'([^']*)'%s*$")
+        or text:match('^[%s:]*exe%a*%s+"([^"\\]*)"%s*$')
+        or text:match("^[%s:]*exe%a*%s+'([^']*)'%s*|")
+        or text:match('^[%s:]*exe%a*%s+"([^"\\]*)"%s*|')
+      )
+    if c.cmd == "wincmd" then
+      add_wincmd(plan, c.args[1], c.count or 0)
+    elseif c.cmd == "resize" and sign and #(c.range or {}) == 0 then
+      local how = sign == "" and "=" or sign
+      n = tonumber(n)
+      if how ~= "=" then
+        n = n or 0
       end
-      return
-    elseif key == CTRL_W and not after then
-      after = ""
-      return
+      plan[#plan + 1] = { axis = c.mods.vertical and 1 or 2, how = how, n = n }
+    elseif run then
+      read_line(run, plan)
+      plan.sure = false
+    else
+      plan.sure = false
     end
-    local b, a = tonumber(before), tonumber(after)
-    local cmd = after and wincmd_size(key, (b or a) and (b or 1) * (a or 1) or 0)
-    before, after = "", nil
-    if key == COMMAND then
-      local rhs = vim.fn.maparg(vim.fn.keytrans(typed or ""), "n", false, true).rhs
-      local text = rhs and rhs:match("^<[Cc][Mm][Dd]>(.*)<[Cc][Rr]>$")
-      return text and line_size(text)
+    if rest == "" then
+      return plan
     end
-    return cmd
+    text, plan.sure = rest, false
   end
-  before, after, argument = "", nil, false
+  plan.sure = false
+  return plan
+end
+
+-- The plans of the map `lhs`. A <Cmd> map has one, also at the end of a chain
+-- of maps (<Plug>). An expression and a Lua function can do anything: each
+-- string written in one may be its command, or it runs none of them.
+local function map_plans(lhs, depth)
+  local m = vim.fn.maparg(lhs, "n", false, true)
+  local strings = {}
+  if m.callback then
+    local ok, util = pcall(require, "jit.util")
+    for i = -1, ok and -64 or 0, -1 do
+      local got, k = pcall(util.funck, m.callback, i)
+      if not got or k == nil then
+        break
+      end
+      strings[#strings + 1] = type(k) == "string" and k or nil
+    end
+  elseif m.rhs and m.expr == 1 then
+    for _, quoted in ipairs({ "'([^']*)'", '"([^"]*)"' }) do
+      for text in m.rhs:gmatch(quoted) do
+        strings[#strings + 1] = (text:gsub("\\<", "<"))
+      end
+    end
+  elseif m.rhs then
+    local text = m.rhs:match("^<[Cc][Mm][Dd]>(.*)<[Cc][Rr]>$")
+    if text then
+      return { read_line(text) }
+    end
+    return m.noremap == 0 and depth < 5 and map_plans(m.rhs, depth + 1) or {}
+  end
+  local plans = { { sure = false, moves = {} } }
+  for _, text in ipairs(strings) do
+    local plan = read_line(text:match("^<[Cc][Mm][Dd]>(.*)<[Cc][Rr]>$") or text)
+    plan.sure = false
+    plans[#plans + 1] = (#plan > 0 or next(plan.moves)) and plan or nil
+  end
+  return plans
+end
+
+-- vim.on_key: the plans of the command that `key` ends in a box, if any. The
+-- keys are the ones Neovim runs, so those of a map (5<C-w>+) are read as well,
+-- and after <C-w> v:count is Neovim's own count, from both sides of it.
+-- (After a register v:count can be a count before it, which Neovim drops.)
+-- `pending` is what a command still waits for: "w" after <C-w>, "g", "z" with
+-- its digits, or "argument" (the key is a mark or a character) or "register".
+local CTRL_W = vim.keycode("<C-w>")
+local pending, registered = "", false
+local function key_plans(boxed, key, typed)
+  local was, register = pending, registered or pending == "register"
+  pending, registered = "", false
+  local mode = boxed and vim.api.nvim_get_mode().mode or ""
+  if not mode:find("^[nvV\22]") or mode:find("^no") or was == "argument" then
+    return
+  elseif was == "register" then
+    registered = true
+  elseif was == "g" then
+    pending = key:find("^['`r]$") and "argument" or ""
+  elseif was == "w" then
+    if key:find("^%d$") then
+      pending, registered = "w", register
+    elseif key == "g" then
+      pending = "argument"
+    else
+      local plans = { new_plan() }
+      add_wincmd(plans[1], key, vim.v.count)
+      if register and vim.v.count > 0 then
+        plans[2] = new_plan()
+        add_wincmd(plans[2], key, 0)
+      end
+      return plans
+    end
+  elseif was ~= "" then -- z, zu{key}, z{height}<CR>
+    local n = tonumber(was:sub(2))
+    if key:find("^%d$") then
+      pending = was .. key
+    elseif key == "u" and not n then
+      pending = "argument"
+    elseif key == "\r" and n then
+      local plan = new_plan()
+      plan[1] = { axis = 2, how = "=", n = n }
+      return { plan }
+    end
+  elseif key:find("^%d$") then
+    registered = register
+  elseif key == CTRL_W then
+    pending, registered = "w", register
+  elseif key == "g" or key == "z" then
+    pending = key
+  elseif key == '"' then
+    pending = "register"
+  elseif #key == 1 and ("fFtTrm[]'`@"):find(key, 1, true) then
+    pending = "argument"
+  elseif key == "q" and vim.fn.reg_recording() == "" or mode:find("^[vV\22]") and key:find("^[ia]$") then
+    pending = "argument"
+  elseif key:byte(1) == 0x80 and typed and typed ~= "" and typed ~= key then
+    return map_plans(vim.fn.keytrans(typed), 1) -- <Cmd> or a Lua function, from a map
+  end
 end
 
 -- An unmapped :wincmd H, J, K or L made the box a split at that edge: float it
@@ -826,7 +1004,7 @@ local function refloat(v)
     end
   end
   if edge and vim.api.nvim_get_current_win() == v.iwin then
-    window_cmd(v, edge, 0)
+    window_cmd(v, edge, (v.moves or {})[edge] or 0)
   end
 end
 
@@ -961,6 +1139,9 @@ local function watch_window(v)
           v.follow = true -- all of it shows: nothing is scrolled up
         end -- else resized, which is no scroll (see WinResized)
         v.scrolled = nil
+        if v.follow then
+          reseat(v) -- Neovim can scroll past the seat (on the way back to a tab)
+        end
         place_box(v)
       end
     end,
@@ -1089,9 +1270,16 @@ function M.open(id, opts)
       group = group,
       callback = function(ev)
         new_tab = ev.event == "TabNew" and vim.api.nvim_get_current_win() or nil
-        vim.schedule(function()
-          new_tab = nil -- its command is over
-        end)
+      end,
+    })
+    vim.api.nvim_create_autocmd("SafeState", {
+      group = group,
+      callback = function()
+        new_tab = nil -- its command is over (TabNewEntered can be ignored)
+        local v = view_of(in_box)
+        if v and live(v) and vim.api.nvim_get_mode().mode == "n" then
+          map_window_keys(v)
+        end
       end,
     })
     vim.api.nvim_create_autocmd("CmdlineLeave", {
@@ -1099,18 +1287,16 @@ function M.open(id, opts)
       pattern = ":",
       callback = function()
         local v = view_of(in_box)
-        local cmd = v and not vim.v.event.abort and line_size(vim.fn.getcmdline())
-        if cmd then
-          note_size_cmd(v, cmd)
+        if v and not vim.v.event.abort then
+          ask(v, { read_line(vim.fn.getcmdline()) })
         end
       end,
     })
     vim.on_key(function(key, typed)
-      new_tab = nil -- the command that made it is over
       local boxed = view_of(in_box)
-      local cmd = boxed and key_size(key, typed)
-      if cmd then
-        note_size_cmd(boxed, cmd)
+      local plans = key_plans(boxed ~= nil, key, typed)
+      if plans then
+        ask(boxed, plans)
       end
       by_mouse = key:byte(1) == 0x80 and vim.fn.keytrans(key):find("Mouse", 1, true) ~= nil
       if SCROLLS_UP[key] then
