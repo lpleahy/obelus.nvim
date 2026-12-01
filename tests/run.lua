@@ -63,6 +63,7 @@ for _, spec in ipairs({
   "mention_completion",
   "api",
   "chatview",
+  "chatview_window",
   "markview",
   "render_markdown",
   "margin_layout",

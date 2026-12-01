@@ -688,6 +688,16 @@ keys.chat                                            *obelus-config-keys.chat*
                                maximized hover takes the cursor: browse it with
                                all native motions, select/yank; `Z`/`q`/`<Esc>`
                                or leaving the window restores the hover)
+    wincmd         `<C-w>`     Prefix for H J K L T r R x = (and CTRL-R,
+                               CTRL-X) in the reply box, normal mode
+                               (|obelus-api-chat| only): the key acts on
+                               the chat window, not on the box. `<C-w>`
+                               maps nothing: Neovim runs the keys in the
+                               chat window if none of your mappings takes
+                               them. Another prefix maps each key to the
+                               `<C-w>` one, and leaves out a key that one
+                               of your own mappings starts with or starts.
+                               `false` leaves the keys to Neovim
 
     Example: >lua
         keys = { chat = { close = "x", wrap = false } }
@@ -1809,7 +1819,30 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     then :terminal or a split there, say) still reach the history. Moving
     out of the reply box goes to the window outside the view you came
     from: Neovim moves out of a floating window to the previous window, in
-    any direction. In the reply box,
+    any direction. Only `maximize` sizes your window: a size you set stays,
+    and the box fits it. In the reply box, the keys and commands that size
+    a window (|window-resize|: CTRL-W with < > + - _ or |, `z{height}<CR>`,
+    |:resize|, |:wincmd|) size the chat window, with their counts. That
+    includes a command line with nothing but size commands, an |:execute|
+    of one plain string, a macro, and a mapping to those keys, to a ":" or
+    <Cmd> command like these, or (through <Plug>) to such a mapping. A
+    command with a range sizes only the window it names. Anything else
+    that sizes the box changes nothing: the box goes back to its size and
+    the chat window keeps its own. That is a mapping to a Lua function
+    (also `vim.cmd("resize +2")`: map `<Cmd>resize +2<CR>` instead), a
+    mapping with an expression that gives a <Cmd>, a command line with any
+    other command (`:resize 12 | let g:x = 1`), |:normal|, a Vim script
+    function, or a plugin. A size key run together with one of these, or
+    two sizes that both fit what happened, can change nothing too. The keys
+    that move or equalize windows go to the chat window too (`wincmd`,
+    |obelus-config-keys.chat|), as does `:wincmd` T. So does `:wincmd` H,
+    J, K or L, with its count, if it is the only command in what is read as
+    above. Any other such move (from a Lua function, or with a count put
+    together when it runs) only gives a message, and the windows stay as
+    they are. `:wincmd` r, R or x only gives |E5602|. CTRL-W T keeps the
+    view, with its box, in the new tab. A resize alone does not stop
+    following the bottom, and a view that follows is where you left it, or
+    at the bottom, when you come back to its tab. In the reply box,
     |obelus-config-keys.band_scroll| (`<A-u>`/`<A-d>`) scrolls the
     conversation half a page, in normal and insert mode. Scrolling up stops
     following the bottom. `pin` (|obelus-config-keys.chat|, `<M-b>`, in the
@@ -1831,6 +1864,29 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     flight stay in memory, and opening the same chat again (any window)
     shows them. A store reload re-reads every open chat. Unregistering the
     backend closes its views.
+
+    Known limits: the window keys and size commands in the reply box read
+    the keys with |vim.on_key()| and use Neovim's private `vim._on_key()`
+    to tell a key that a plugin reads from one that you type. This is
+    tested with NVIM v0.12.6. If another Neovim has no such function, or
+    uses it in another way, or a plugin replaces it, these keys are off
+    until Neovim restarts, with one message: they are then Neovim's own,
+    and leave the chat window as it is. An error while Obelus handles a
+    key does the same to that part only (the message names it). A key that
+    `getchar()` reads straight from a <Cmd> or an expression mapping looks
+    like one that you type. Neovim runs a window key from the reply box with
+    the chat window current; the cursor is back in the box before Neovim
+    looks at the next key, also when you type ahead or ignore CursorMoved or
+    SafeState ('eventignore'). What you may see: when you press a window key
+    in the reply box (CTRL-W H, J, K, L, T, r, R, x or =), a cursor-animation
+    plugin such as smear-cursor may animate the cursor once, from the chat
+    window to the box, because the chat window is current while Neovim runs
+    the key. The cursor and your text end in the box. Tested with NVIM
+    v0.12.6 and smear-cursor with cursor_color "none", smear_to_cmd false and
+    filetypes_disabled { "obelus_reply" }: one key drew 49 to 63 smear cells
+    in the box (CTRL-W H, =, r, T). Throwing the key away in |vim.on_key()|
+    and running the command from Obelus was tried: NVIM v0.12.6 then waits
+    for another window key, and the next key you type would be taken as one.
 
 api.approve({opts})                                   *obelus.api.approve()*
                                                         *obelus-api-approve*
