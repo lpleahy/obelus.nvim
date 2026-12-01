@@ -1874,7 +1874,19 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     and leave the chat window as it is. An error while Obelus handles a
     key does the same to that part only (the message names it). A key that
     `getchar()` reads straight from a <Cmd> or an expression mapping looks
-    like one that you type.
+    like one that you type. Neovim runs a window key from the reply box with
+    the chat window current; the cursor is back in the box before Neovim
+    looks at the next key, also when you type ahead or ignore CursorMoved or
+    SafeState ('eventignore'). What you may see: when you press a window key
+    in the reply box (CTRL-W H, J, K, L, T, r, R, x or =), a cursor-animation
+    plugin such as smear-cursor may animate the cursor once, from the chat
+    window to the box, because the chat window is current while Neovim runs
+    the key. The cursor and your text end in the box. Tested with NVIM
+    v0.12.6 and smear-cursor with cursor_color "none", smear_to_cmd false and
+    filetypes_disabled { "obelus_reply" }: one key drew 49 to 63 smear cells
+    in the box (CTRL-W H, =, r, T). Throwing the key away in |vim.on_key()|
+    and running the command from Obelus was tried: NVIM v0.12.6 then waits
+    for another window key, and the next key you type would be taken as one.
 
 api.approve({opts})                                   *obelus.api.approve()*
                                                         *obelus-api-approve*

@@ -834,6 +834,40 @@ T.it("moves: keys typed ahead, macros, maps and fed keys go on in the box", func
   end
 end)
 
+for _, ignore in ipairs({ "CursorMoved", "SafeState", "CursorMoved+SafeState" }) do
+  for _, m in ipairs({
+    { "H", "row(chat,plan,below)", 1 },
+    { "=", "row(plan,col(chat,below))", 1 },
+    { "r", "row(plan,col(below,chat))", 1 },
+    { "T", "chat", 2 },
+  }) do
+    T.it(("moves: keys typed ahead go on in the box, %s ignored, <C-w>%s"):format(ignore, m[1]), function()
+      local before = ("vim.o.eventignore = %q"):format((ignore:gsub("%+", ",")))
+      with_child(2, { below = true, before = before, chat = { close_esc = false, close = false } }, function(c)
+        c.focus("input")
+        local s = c.keys("<C-w>" .. m[1] .. "ihello<Esc>")
+        T.eq({ s.text, s.layout, s.tabs, s.cur, s.fits, s.boxes }, { "hello", m[2], m[3], "box", true, 1 })
+        T.eq(c.lua("return vim.v.errmsg"), "")
+      end)
+    end)
+  end
+end
+
+T.it("moves: a key that code reads or runs in the chat window after a move does not end it", function()
+  local before = [[vim.api.nvim_create_autocmd("CursorMoved", { callback = function()
+    if seen == nil and vim.api.nvim_get_current_win() == h.win() then
+      vim.cmd("normal! zz")
+      seen = name(vim.api.nvim_get_current_win())
+    end
+  end })]]
+  with_child(2, { below = true, chat = { close_esc = false, close = false } }, function(c)
+    c.lua(before)
+    c.focus("input")
+    local s = c.keys("<C-w>H")
+    T.eq({ c.lua("return seen"), s.layout, s.cur, s.fits, s.boxes }, { "chat", "row(chat,plan,below)", "box", true, 1 })
+  end)
+end)
+
 T.it("moves: our map is back when the user's own went, also for keys typed ahead", function()
   with_child(2, { before = "vim.keymap.set('n', '<C-w>H', function() hit = 'H' end)" }, function(c)
     c.focus("history")
@@ -1703,6 +1737,13 @@ for what, case in pairs({
     "window keys",
     "after a resize", -- then <C-w>= is Neovim's own in the box, and resizes
   },
+  ["the way back to the box, at the next key"] = { -- (no event gives it back)
+    "input",
+    "<C-w>=",
+    "vim.o.eventignore = 'CursorMoved,SafeState' break_it(require('obelus.thread'), 'build')",
+    "window keys",
+    "after a resize",
+  },
   ["making the chat window current"] = {
     "input",
     "<C-w>r",
@@ -1724,7 +1765,7 @@ for what, case in pairs({
       else
         c.focus(where)
       end
-      if what == "the way back to the box" then
+      if what:find("^the way back to the box") then
         c.keys("<C-w>=") -- (a second one resizes nothing)
       end
       c.state()
@@ -1832,5 +1873,73 @@ T.it("safe: vim._on_key replaced is also seen while Neovim waits, with no key", 
     c.settle()
     T.eq(c.lua("return #said"), 1)
     T.contains(c.lua("return said[1]"), "vim._on_key was replaced")
+  end)
+end)
+
+-- focusing the box throws once, on the way back from the chat window
+local THROW_ONCE = [[
+  local set = vim.api.nvim_set_current_win
+  thrown = 0
+  vim.api.nvim_set_current_win = function(w)
+    if thrown == 0 and w == box() then
+      thrown = 1
+      error("boom")
+    end
+    return set(w)
+  end
+]]
+for path, ignore in pairs({ CursorMoved = "", ["the next key"] = "CursorMoved", SafeState = "CursorMoved" }) do
+  T.it(
+    "safe: an error on the way back to the box (" .. path .. "): one message, and the text stays in the box",
+    function()
+      with_child(2, { below = true, before = COUNT, chat = { close_esc = false, close = false } }, function(c)
+        c.focus("input")
+        c.state()
+        c.lua(THROW_ONCE .. ("vim.o.eventignore = %q"):format(ignore))
+        if path == "SafeState" then -- (no key typed ahead)
+          c.keys("<C-w>=")
+          T.eq(c.state().cur, "box")
+          c.keys("iSENTINEL<Esc>")
+        else
+          c.keys("<C-w>=iSENTINEL<Esc>")
+        end
+        c.keys("<C-w>=") -- (a second error would be a second message)
+        local s = c.state()
+        T.eq({ c.lua("return thrown"), s.text, s.cur, s.boxes }, { 1, "SENTINEL", "box", 1 })
+        local said = c.lua("return said")
+        T.eq(#said, 1, vim.inspect(said))
+        T.contains(said[1], "obelus: off until Neovim restarts")
+        T.contains(said[1], "boom")
+        T.eq(c.lua("return vim.v.errmsg"), "")
+      end)
+    end
+  )
+end
+
+T.it("safe: an error at the next key while the cursor is lent: one message, and the text stays in the box", function()
+  with_child(2, { below = true, before = COUNT, chat = { close_esc = false, close = false } }, function(c)
+    c.focus("input")
+    c.state()
+    c.lua([[
+      local expand = vim.fn.expand
+      thrown = 0
+      vim.fn.expand = function(expr, ...)
+        if thrown == 0 and expr == "<stack>" and vim.api.nvim_get_current_win() ~= box() then
+          thrown = 1
+          error("boom")
+        end
+        return expand(expr, ...)
+      end
+      vim.o.eventignore = "CursorMoved"
+    ]])
+    c.keys("<C-w>=iSENTINEL<Esc>")
+    c.keys("aMORE<Esc>")
+    local s = c.state()
+    T.eq({ c.lua("return thrown"), s.text, s.cur, s.boxes }, { 1, "SENTINELMORE", "box", 1 })
+    local said = c.lua("return said")
+    T.eq(#said, 1, vim.inspect(said))
+    T.contains(said[1], "obelus: off until Neovim restarts")
+    T.contains(said[1], "boom")
+    T.eq(c.lua("return vim.v.errmsg"), "")
   end)
 end)

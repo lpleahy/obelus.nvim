@@ -539,7 +539,12 @@ local function give_back(ev)
       switch_off("keys", err)
     end
     if live(v) and vim.api.nvim_get_current_win() == v.win then
-      focus(v, "input")
+      ok, err = pcall(focus, v, "input")
+      if not ok then
+        -- one message; the keys typed next must still be text in the box
+        switch_off("keys", err)
+        pcall(vim.api.nvim_set_current_win, v.iwin)
+      end
       if ev.event == "CursorMoved" and in_box(v) then
         -- others may have had this event in the chat window, and Neovim sends no
         -- other one: a cursor plugin (smear-cursor) would stay there. The screen
@@ -1474,7 +1479,18 @@ function M.open(id, opts)
         end)
       end
     end)
+    -- the next key that the main loop reads gives the cursor back first, so a key
+    -- typed ahead never waits for CursorMoved or SafeState (both can be ignored)
+    local take_back = guard("keys", function()
+      if lent and not in_code() then
+        give_back({ event = "key" })
+      end
+    end)
     vim.on_key(function(key, typed)
+      take_back()
+      if lent and off.keys then -- an error switched the keys off while lent
+        pcall(give_back, { event = "key" })
+      end
       box_key(key, typed)
       any_key(key, typed)
     end, vim.api.nvim_create_namespace("obelus_chatview_mouse"))
