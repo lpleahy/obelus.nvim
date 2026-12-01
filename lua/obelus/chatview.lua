@@ -214,6 +214,44 @@ end
 
 local paint, finish
 
+-- The handlers that can run at each key, also in the rest of the editor. The
+-- first error in one switches its part off, with one message: it never comes
+-- again at the next key. (Neovim drops only an on_key callback that throws,
+-- with the whole trace, and runs an autocommand that throws again.)
+local PARTS = {
+  keys = "window keys and size commands in the reply box",
+  moves = "a typed window move into the reply box, and a scroll in one command with a resize",
+  height = "the reply box's height as you type",
+  scroll = "following the bottom after a scroll",
+  resize = "fitting the chat and its reply box after a resize",
+}
+local off = {}
+local function switch_off(part, why)
+  if off[part] then
+    return
+  end
+  off[part] = true
+  local text = ("obelus: off until Neovim restarts: %s (%s)"):format(PARTS[part], tostring(why):match("^[^\n]*"))
+  vim.schedule(function()
+    pcall(vim.notify, text, vim.log.levels.WARN)
+  end)
+end
+
+local function guard(part, fn)
+  return function(...)
+    if not off[part] then
+      local ok, err = pcall(fn, ...)
+      if not ok then
+        switch_off(part, err)
+      end
+    end
+  end
+end
+
+local function in_box(v)
+  return v.iwin == vim.api.nvim_get_current_win()
+end
+
 local function size_of(w)
   return { vim.api.nvim_win_get_width(w), vim.api.nvim_win_get_height(w) }
 end
@@ -478,55 +516,87 @@ local function window_cmd(v, cmd, count)
   end
 end
 
--- The moves that Neovim refuses, or makes of the box alone, in a float. The
--- size keys have no map: they are read (key_plans) and passed on (pass_size).
-local WINDOW_KEYS = { ["<C-R>"] = "r", ["<C-X>"] = "x" }
-for _, k in ipairs({ "H", "J", "K", "L", "T", "r", "R", "x", "=" }) do
-  WINDOW_KEYS[k] = k
+-- The keys after <C-w> that Neovim refuses, or that move the box alone, in a
+-- float. They have no map: one would hide, delay or be mixed up with the user's.
+-- A map of theirs runs first. If none takes the keys, on_key gets the last one
+-- just before Neovim runs it: the chat window is made current for that, so it
+-- runs there, with its count. (The size keys are read and passed on: pass_size.)
+local WINDOW_KEYS = {}
+for _, k in ipairs({ "H", "J", "K", "L", "T", "r", "R", "x", "=", "<C-R>", "<C-X>" }) do
+  WINDOW_KEYS[vim.keycode(k)] = k
 end
-local WINDOW_DESC = "obelus: window command on the chat window"
 
--- Maps the box's WINDOW_KEYS (the box is current), leaving out each one that a
--- map of the user or the caller starts with or starts: theirs runs, at once.
--- Done again each time Neovim waits for a key in the box (SafeState), for maps
--- made since, also by a timer or a plugin while the box has the focus, and when
--- one of ours runs: a key typed ahead of it can have made theirs (no SafeState
--- in between). Then the key is run again, for theirs. But a map of theirs that
--- calls our function wants the command: run again, the key would come back to
--- it without end. A map is ours if it has our function, made once for each key
--- (v.window_maps, by key and by function): a desc can be copied, and a map can
--- be saved and put back.
-local function map_window_keys(v)
-  local prefix = require("obelus.config").chat_key("wincmd", "<C-w>")
-  local ours = v.window_maps or {}
-  v.window_maps = ours
-  for _, m in ipairs(vim.api.nvim_buf_get_keymap(v.ibuf, "n")) do
-    if m.callback and ours[m.callback] then
-      vim.keymap.del("n", m.lhs, { buffer = v.ibuf })
+-- The cursor is back in the box when that command is done, and before a key
+-- typed ahead is looked up, unless the command itself went to another window (x).
+local lent -- the view whose chat window is current for a key
+local function give_back(ev)
+  local v = lent
+  lent = nil
+  if v then
+    v.to_history = nil
+    local ok, err = pcall(paint, v) -- also moves the box to the chat window's new tab
+    if not ok then
+      switch_off("keys", err)
+    end
+    if live(v) and vim.api.nvim_get_current_win() == v.win then
+      focus(v, "input")
+      if ev.event == "CursorMoved" and in_box(v) then
+        -- others may have had this event in the chat window, and Neovim sends no
+        -- other one: a cursor plugin (smear-cursor) would stay there. The screen
+        -- cursor is in the box first, as after focus() elsewhere.
+        pcall(vim.api.nvim__redraw, { cursor = true, flush = true })
+        pcall(vim.api.nvim_exec_autocmds, "CursorMoved", { buffer = v.ibuf, modeline = false })
+      end
     end
   end
-  for key, cmd in pairs(prefix and WINDOW_KEYS or {}) do
-    local lhs = prefix .. key
-    if not ours[lhs] then
-      local function run()
-        local count = vim.v.count
-        local function mapped()
-          return vim.fn.maparg(lhs, "n", false, true).callback == run
-        end
-        local by_key = mapped() -- else a map of theirs called this
-        if by_key then
-          map_window_keys(v)
-        end
-        if by_key and not mapped() then
-          vim.api.nvim_feedkeys((count > 0 and count or "") .. vim.keycode(lhs), "mi", false)
-        else
-          window_cmd(v, cmd, count)
-        end
-      end
-      ours[lhs], ours[run] = run, true
+end
+
+local function lend(v)
+  if not (live(v) and require("obelus.config").chat_key("wincmd", "<C-w>")) then
+    return false
+  end
+  v.to_history = true -- no redirect into the box on the way
+  pcall(vim.api.nvim_set_current_win, v.win)
+  if not live(v) or vim.api.nvim_get_current_win() ~= v.win then
+    v.to_history = nil
+    pcall(vim.api.nvim_set_current_win, v.iwin)
+    return false
+  end
+  lent = v
+  -- CursorMoved comes after each command, also with keys typed ahead, when
+  -- another window is current; SafeState in case it is ignored
+  local ok, err = pcall(vim.api.nvim_create_autocmd, { "CursorMoved", "SafeState" }, {
+    group = v.group,
+    once = true,
+    nested = true, -- for WinEnter
+    callback = give_back,
+  })
+  if not ok then -- nothing would give the cursor back
+    lent, v.to_history = nil, nil
+    pcall(vim.api.nvim_set_current_win, v.iwin)
+    error(err, 0)
+  end
+  return true
+end
+
+-- Another keys.chat.wincmd than <C-w> needs maps in the box (the box is
+-- current): to the plain <C-w> keys, so there is no function of ours to run. One
+-- that a map of the user or the caller starts with or starts is left out; done
+-- again each time Neovim waits for a key in the box.
+local WINDOW_DESC = "obelus: window command on the chat window"
+local function map_prefix(v)
+  local prefix = require("obelus.config").chat_key("wincmd", "<C-w>")
+  if not prefix or vim.keycode(prefix) == vim.keycode("<C-w>") then
+    return
+  end
+  for _, k in pairs(WINDOW_KEYS) do
+    local lhs, rhs = prefix .. k, "<C-W>" .. k
+    local m = vim.fn.maparg(lhs, "n", false, true)
+    if m.buffer == 1 and m.desc == WINDOW_DESC and m.rhs and vim.keycode(m.rhs) == vim.keycode(rhs) then
+      vim.keymap.del("n", lhs, { buffer = v.ibuf })
     end
     if vim.fn.mapcheck(lhs, "n") == "" then
-      vim.keymap.set("n", lhs, ours[lhs], { buffer = v.ibuf, silent = true, desc = WINDOW_DESC })
+      vim.keymap.set("n", lhs, rhs, { buffer = v.ibuf, silent = true, desc = WINDOW_DESC })
     end
   end
 end
@@ -669,12 +739,12 @@ local function box_buffer(v)
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
     group = v.group,
     buffer = buf,
-    callback = function()
+    callback = guard("height", function()
       if input_rows(v) ~= v.rows then
         v.rows = input_rows(v)
         paint(v)
       end
-    end,
+    end),
   })
   vim.api.nvim_create_autocmd("WinEnter", {
     group = v.group,
@@ -684,7 +754,7 @@ local function box_buffer(v)
       if vim.api.nvim_get_current_win() ~= iwin or not live(v) then
         return
       end
-      map_window_keys(v)
+      map_prefix(v)
       v.layout = layout_now()
       local from = vim.fn.win_getid(vim.fn.winnr("#"))
       note_outside(v, from)
@@ -778,8 +848,8 @@ end
 -- nothing is passed on). Plans that would give the chat window different sizes
 -- are a guess: it stays as it is.
 local function pass_size(v)
-  local p, asked = v.placed, v.asked
-  v.asked, v.moves = nil, nil
+  local p, asked, from = v.placed, not off.keys and v.asked, v.asked_size
+  v.asked, v.moves, v.asked_size = nil, nil, nil
   if not (asked and live(v) and p and p.win == v.iwin and win_ok(v.iwin) and is_float(v.iwin)) then
     return
   end
@@ -799,9 +869,10 @@ local function pass_size(v)
   -- Neovim keeps a float and its border on the screen, above the command line
   local most = { vim.o.columns - 2, vim.o.lines - vim.o.cmdheight - 2 }
   local now, chat = size_of(v.iwin), size_of(v.win)
+  from = from or p.size
   local found, size
   for _, plan in ipairs(plans) do
-    if #plan > 0 and vim.deep_equal(sized(plan, p.size, most), now) then
+    if #plan > 0 and vim.deep_equal(sized(plan, from, most), now) then
       local to = sized(plan, chat, most) -- (60 rows and all rows can be the same)
       if found and not vim.deep_equal(to, size) then
         return
@@ -821,7 +892,16 @@ end
 -- run in a view's box. It is passed on when the box changed (WinResized), else
 -- once it is done: 3<C-w>_ changes no box of three rows. The box is put right
 -- then too: the size that Neovim last reported gives no WinResized again.
-local function ask(v, plans)
+-- `main`: Neovim's main loop has it, so what came before is done. Then one that
+-- can be read starts from the box's size now, whatever could not be read before
+-- it (which-key's trigger, which feeds the key).
+local function ask(v, plans, main)
+  local unread = vim.iter(v.asked or {}):any(function(before)
+    return #before == 0
+  end)
+  if unread and main and #plans > 0 and win_ok(v.iwin) then
+    v.asked, v.moves, v.asked_size = nil, nil, size_of(v.iwin)
+  end
   v.asked, v.moves = v.asked or {}, v.moves or {}
   table.insert(v.asked, plans)
   for _, plan in ipairs(plans) do
@@ -831,7 +911,7 @@ local function ask(v, plans)
     end
   end
   local asked = v.asked
-  vim.schedule(function()
+  vim.schedule(guard("keys", function()
     if v.asked == asked then
       pass_size(v)
       if #plans > 0 then
@@ -840,7 +920,7 @@ local function ask(v, plans)
         place_box(v)
       end
     end
-  end)
+  end))
 end
 
 -- wincmd `key` with `count` (0: none), added to `plan`: true if it sizes or
@@ -914,7 +994,47 @@ local function map_plan(lhs, mode, depth)
   return m.noremap == 0 and depth < 5 and map_plan(m.rhs, mode, depth + 1) or nil
 end
 
--- vim.on_key: the plans of the command that `key` ends in a box, if any. The
+-- vim.on_key: the key is read by code (getcharstr: which-key reads the keys after
+-- <C-w> so, and then feeds them) or run by it (:normal in a function). It is no
+-- part of the command that Neovim's main loop is reading: there, vim._on_key has
+-- no caller in Lua, and no script or autocommand is running.
+-- vim._on_key is private to Neovim: if it is not what it was at the first open
+-- (`key_source`), is not what called us, or has a caller that is no C function
+-- (Neovim's core, or the API that code called), nothing can be told from it.
+local key_source
+local function check_key_source()
+  if type(vim._on_key) ~= "function" then
+    error("vim._on_key is missing in this Neovim", 0)
+  end
+  key_source = key_source or vim._on_key
+  if vim._on_key ~= key_source then
+    error("vim._on_key was replaced", 0)
+  end
+end
+
+local function in_code()
+  check_key_source()
+  local level, found = 2, false
+  while true do
+    local info = debug.getinfo(level, "fS")
+    if not info then
+      break
+    elseif found then
+      if info.what ~= "C" then
+        error("vim._on_key is called in another way in this Neovim", 0)
+      end
+      return true
+    end
+    found = info.func == key_source
+    level = level + 1
+  end
+  if not found then
+    error("vim._on_key does not call the key handlers in this Neovim", 0)
+  end
+  return vim.fn.expand("<stack>") ~= ""
+end
+
+-- vim.on_key, in a box: the plans of the command that `key` ends, if any. The
 -- keys are the ones Neovim runs, so those of a map (5<C-w>+) are read as well,
 -- and after <C-w> v:count is Neovim's own count, from both sides of it.
 -- (After a register v:count can be a count before it, which Neovim drops.)
@@ -923,13 +1043,13 @@ end
 -- its digits, or "argument" (the key is a mark or a character) or "register".
 local CTRL_W, COMMAND, LUA = vim.keycode("<C-w>"), vim.keycode("<Cmd>"), "\128\253g"
 local pending, registered = "", false
-local function key_plans(boxed, key, typed)
+local function key_plans(key, typed)
   local was, register = pending, registered or pending == "register"
   pending, registered = "", false
-  local mode = boxed and vim.api.nvim_get_mode().mode or ""
-  if boxed and (key == COMMAND or key == LUA) then
+  local mode = vim.api.nvim_get_mode().mode
+  if key == COMMAND or key == LUA then
     local maps = mode:find("^[vV\22]") and "x" or mode:find("^n") and not mode:find("^no") and "n"
-    return { key == COMMAND and maps and map_plan(vim.fn.keytrans(typed), maps, 1) or nil }
+    return { key == COMMAND and maps and map_plan(vim.fn.keytrans(typed), maps, 1) or nil, lua = key == LUA }
   elseif not mode:find("^[nvV\22]") or mode:find("^no") or was == "argument" then
     return
   elseif was == "register" then
@@ -1003,13 +1123,13 @@ local function refloat(v)
     end
   end
   if edge and vim.api.nvim_get_current_win() == v.iwin then
-    local count = (v.moves or {})[edge]
+    local count = not off.keys and (v.moves or {})[edge]
     for _, plans in ipairs(v.asked or {}) do
       count = #plans > 0 and count
     end
     if count then
       window_cmd(v, edge, count)
-    else
+    elseif not off.keys then
       vim.notify("obelus: chat not moved: type :wincmd " .. edge .. ", or use its key", vim.log.levels.WARN)
     end
   end
@@ -1134,7 +1254,7 @@ local function watch_window(v)
   vim.api.nvim_create_autocmd("WinScrolled", {
     group = v.group,
     pattern = tostring(win),
-    callback = function()
+    callback = guard("scroll", function()
       if v.win == win and not v.seating and live(v) then
         local wi = vim.fn.getwininfo(win)[1]
         local bottom = wi ~= nil and (wi.botline or 0) >= vim.api.nvim_buf_line_count(v.buf)
@@ -1148,7 +1268,7 @@ local function watch_window(v)
         v.scrolled = nil
         place_box(v)
       end
-    end,
+    end),
   })
 end
 
@@ -1192,10 +1312,6 @@ local function view_of(pred)
       return v
     end
   end
-end
-
-local function in_box(v)
-  return v.iwin == vim.api.nvim_get_current_win()
 end
 
 local function make_handle(v)
@@ -1255,7 +1371,7 @@ function M.open(id, opts)
     group = vim.api.nvim_create_augroup("obelus_chatview", { clear = true })
     vim.api.nvim_create_autocmd("WinResized", {
       group = group,
-      callback = function()
+      callback = guard("resize", function()
         for _, v in ipairs(vim.list_slice(views)) do
           refloat(v)
           pass_size(v)
@@ -1268,7 +1384,7 @@ function M.open(id, opts)
             v.layout = layout_now()
           end
         end
-      end,
+      end),
     })
     vim.api.nvim_create_autocmd({ "TabNew", "TabNewEntered" }, {
       group = group,
@@ -1291,32 +1407,54 @@ function M.open(id, opts)
         end
       end,
     })
+    local idle = guard("keys", function()
+      local v = view_of(in_box)
+      if v and live(v) then
+        check_key_source() -- without it, box_key may not be called at all
+        if vim.api.nvim_get_mode().mode == "n" then
+          map_prefix(v)
+        end
+      end
+    end)
     vim.api.nvim_create_autocmd("SafeState", {
       group = group,
       callback = function()
         new_tab = nil -- its command is over (TabNewEntered can be ignored)
-        local v = view_of(in_box)
-        if v and live(v) and vim.api.nvim_get_mode().mode == "n" then
-          map_window_keys(v)
-        end
+        idle()
       end,
     })
     vim.api.nvim_create_autocmd("CmdlineLeave", {
       group = group,
       pattern = ":",
-      callback = function()
+      callback = guard("keys", function()
         local v = view_of(in_box)
         if v and not vim.v.event.abort then
           ask(v, { read_line(vim.fn.getcmdline()) })
         end
-      end,
+      end),
     })
-    vim.on_key(function(key, typed)
+    guard("keys", check_key_source)()
+    local box_key = guard("keys", function(key, typed)
       local boxed = view_of(in_box)
-      local plans = key_plans(boxed ~= nil, key, typed)
-      if plans then
-        ask(boxed, plans)
+      if not boxed then
+        pending, registered = "", false
+      elseif not in_code() then
+        -- a :normal can run the key, in a command line or a <Cmd> that could not
+        -- be read and is not done; but then nothing was typed for it (one in a
+        -- Lua function is seen by in_code)
+        local main = typed ~= ""
+          or not vim.iter(boxed.asked or {}):any(function(before)
+            return #before == 0 and not before.lua
+          end)
+        local window_key = pending == "w" and WINDOW_KEYS[key] and vim.api.nvim_get_mode().mode == "n"
+        local plans = key_plans(key, typed)
+        local is_lent = window_key and main and lend(boxed)
+        if plans and not is_lent then
+          ask(boxed, plans, main)
+        end
       end
+    end)
+    local any_key = guard("moves", function(key, typed)
       by_mouse = key:byte(1) == 0x80 and vim.fn.keytrans(key):find("Mouse", 1, true) ~= nil
       if SCROLLS_UP[key] then
         local win = WHEEL[key] and vim.fn.getmousepos().winid or vim.api.nvim_get_current_win()
@@ -1335,6 +1473,10 @@ function M.open(id, opts)
           typing = false
         end)
       end
+    end)
+    vim.on_key(function(key, typed)
+      box_key(key, typed)
+      any_key(key, typed)
     end, vim.api.nvim_create_namespace("obelus_chatview_mouse"))
   end
   local win = opts.win

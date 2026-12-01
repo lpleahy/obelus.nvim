@@ -744,45 +744,51 @@ T.it("moves: a typed :wincmd H J K L moves the chat too; x r R only give Neovim'
   end
 end)
 
-T.it("moves: the maps follow keys.chat.wincmd and give way to the user's own <C-w> maps", function()
+T.it("moves: <C-w> keys need no map, follow keys.chat.wincmd and give way to the user's own maps", function()
+  -- the maps in the box that start with `prefix`
   local READ = [[
-    local t = {}
+    local prefix, t = vim.keycode(...), {}
     for _, m in ipairs(vim.api.nvim_buf_get_keymap(h.bufs().input, "n")) do
-      if m.desc == "obelus: window command on the chat window" then
-        t[#t + 1] = m.lhs
+      if vim.startswith(vim.keycode(m.lhs), prefix) then
+        t[#t + 1] = m.lhs .. " " .. (m.rhs or "(function)")
       end
     end
-    table.sort(t)
     return t
   ]]
-  local all
   with_child(2, nil, function(c)
-    all = c.lua(READ)
-    T.eq(#all, 11)
-    local in_history = c.lua([[
-      return vim.iter(vim.api.nvim_buf_get_keymap(h.bufs().history, "n")):any(function(m)
-        return m.lhs:find("^<C%-W>") ~= nil
-      end)
-    ]])
-    T.eq(in_history, false, "the history has <C-w> maps")
-  end)
-  with_child(2, { chat = { wincmd = false } }, function(c)
-    T.eq(c.lua(READ), {})
-  end)
-  with_child(2, { chat = { wincmd = "<Space>w" } }, function(c)
-    T.eq(#c.lua(READ), 11)
     c.focus("input")
-    T.eq(c.keys("<Space>wH").layout, "row(chat,plan)")
+    T.eq(c.lua(READ, "<C-w>"), {})
+    T.eq(c.keys("<C-w>H").layout, "row(chat,plan)")
+    T.eq(c.lua(READ, "<C-w>"), {})
   end)
-  -- a map on the prefix itself: none of ours, so no wait for a second key
-  with_child(2, { before = "vim.keymap.set('n', '<C-w>', '<Nop>')" }, function(c)
-    T.eq(c.lua(READ), {})
+  with_child(2, { below = true, chat = { wincmd = false } }, function(c)
+    c.focus("input")
+    local was = c.state()
+    local s = c.keys("<C-w>r")
+    T.eq({ s.layout, s.size, c.lua(READ, "<C-w>") }, { was.layout, was.size, {} })
+    T.contains(c.lua("return vim.v.errmsg"), "E5602")
+  end)
+  -- another prefix: plain maps to the <C-w> keys
+  with_child(2, { below = true, chat = { wincmd = "<Space>w" } }, function(c)
+    c.focus("input")
+    local maps = c.lua(READ, "<Space>w")
+    T.eq({ #maps, #c.lua(READ, "<C-w>") }, { 11, 0 })
+    T.ok(not table.concat(maps, " "):find("function", 1, true), vim.inspect(maps))
+    T.eq(c.keys("2<Space>wx").layout, "row(plan,col(below,chat))")
+    c.focus("input")
+    T.eq(c.keys("<Space>wH").layout, "row(chat,plan,below)")
+    c.lua("vim.keymap.set('n', '<Space>wL', function() hit = 'L' end)")
+    c.settle()
+    T.eq(c.keys("<Space>wL").layout, "row(chat,plan,below)")
+    T.eq({ c.lua("return hit"), #c.lua(READ, "<Space>w") }, { "L", 10 })
+    c.focus("history")
+    c.lua("vim.keymap.del('n', '<Space>wL')")
+    T.eq(c.keys("<Tab><Space>wL").layout, "row(plan,below,chat)")
   end)
   -- a map on one of the keys, and one that only starts with it
   with_child(2, {
     before = "vim.keymap.set('n', '<C-w>x', function() hit = 'x' end) vim.keymap.set('n', '<C-w>rr', function() hit = 'rr' end)",
   }, function(c)
-    T.eq(#c.lua(READ), 9)
     c.focus("input")
     c.keys("<C-w>x")
     T.eq(c.lua("return hit"), "x")
@@ -796,6 +802,36 @@ T.it("moves: the maps follow keys.chat.wincmd and give way to the user's own <C-
     T.eq(c.keys("<Tab><C-w>H").layout, "row(plan,chat)")
     T.eq(c.lua("return hit"), "H")
   end)
+end)
+
+T.it("moves: keys typed ahead, macros, maps and fed keys go on in the box", function()
+  for _, case in ipairs({
+    { "<C-w>Hihello<Esc>", "row(chat,plan,below)" },
+    { "<C-w>rihello<Esc>", "row(plan,col(below,chat))" },
+    { "<C-w>=ihello<Esc>", "row(plan,col(chat,below))" },
+    { "i<C-o><C-w>Hhello<Esc>", "row(chat,plan,below)" },
+    { "<C-w>H<C-w>L<C-w>Kihello<Esc>", "col(chat,row(plan,below))" },
+    { "@q", "row(chat,plan,below)", "vim.fn.setreg('q', vim.keycode('<C-w>Hihello<Esc>'))" },
+    { "@q", "row(plan,col(below,chat))", "vim.fn.setreg('q', vim.keycode('3<C-w>+<C-w>rihello<Esc>'))" },
+    { "<F5>", "row(chat,plan,below)", "vim.keymap.set('n', '<F5>', '<C-w>Hihello<Esc>')" },
+    {
+      "<F5>",
+      "row(chat,plan,below)",
+      "vim.keymap.set('n', '<F5>', function() vim.api.nvim_feedkeys(vim.keycode('<C-w>Hihello<Esc>'), 'n', false) end)",
+    },
+    { "<C-w>Hihello<Esc>", "row(chat,plan,below)", "vim.o.eventignore = 'CursorMoved'", false },
+  }) do
+    local keys, layout, before, ahead = unpack(case, 1, 4)
+    with_child(2, { below = true, before = before, chat = { close_esc = false, close = false } }, function(c)
+      c.focus("input")
+      if ahead == false then -- (no keys typed ahead: SafeState comes first)
+        c.keys(keys:sub(1, 6))
+        keys = keys:sub(7)
+      end
+      local s, what = c.keys(keys), vim.inspect(case)
+      T.eq({ s.text, s.layout, s.cur, s.fits, s.boxes }, { "hello", layout, "box", true, 1 }, what)
+    end)
+  end
 end)
 
 T.it("moves: our map is back when the user's own went, also for keys typed ahead", function()
@@ -1267,74 +1303,218 @@ T.it("F7: counted moves do what they do from the history, or are refused with no
   end
 end)
 
-T.it("recheck: a map put in place of ours stays, with our desc too, and one that calls ours runs it once", function()
-  local opts = { before = "vim.o.equalalways = false" } -- (where the count shows)
-  local from_history = both("12<C-w>J", opts)
-  T.ok(from_history.size.chat[2] ~= both("<C-w>J", opts).size.chat[2], "the count does not show")
-  for _, desc in ipairs({ "ours", "mine" }) do
-    for _, case in ipairs({
-      { "only theirs", false },
-      { "calls ours", true },
-      { "calls ours, typed ahead", true, "<F6>" },
-      { "calls ours, global", true, nil, true },
-      { "calls ours, global, typed ahead", true, "<F6>", true },
-    }) do
-      local how, calls_ours, ahead, global = unpack(case, 1, 4)
-      with_child(30, opts, function(c)
-        c.focus("input")
-        -- (the 20 calls: a loop ends here, and is seen)
-        c.lua(
-          [[
-            local desc, calls_ours, ahead, global = ...
-            hit = 0
-            function wrap()
-              local m = vim.fn.maparg("<C-w>J", "n", false, true)
-              vim.keymap.set("n", "<C-w>J", function()
-                hit, count = hit + 1, vim.v.count
-                if calls_ours and hit <= 20 then m.callback() end
-              end, { buffer = not global and h.bufs().input or nil, desc = desc == "ours" and m.desc or "mine" })
-            end
-            if ahead then vim.keymap.set("n", "<F6>", wrap) else wrap() end
-          ]],
-          desc,
-          calls_ours,
-          ahead ~= nil,
-          global == true
-        )
-        local was = c.state()
-        c.send((ahead or "") .. "12<C-w>J")
-        vim.wait(150)
-        local s, what = c.state(), how .. ", desc " .. desc
-        T.eq({ c.lua("return hit"), c.lua("return count") }, { 1, 12 }, what)
-        local want = calls_ours and from_history or was
-        T.eq({ s.layout, s.size }, { want.layout, want.size }, what)
-        T.eq({ s.valid, s.boxes, s.fits, s.cur }, { true, 1, true, "box" }, what)
-        -- and it is still there
-        c.lua("calls = hit")
-        c.send("<C-w>J")
-        vim.wait(150)
-        c.state()
-        T.eq(c.lua("return hit - calls"), 1, what .. ", again")
+-- (`old`: the function of Obelus's own map, if it has one)
+local OLD = [[
+  local old = vim.fn.maparg("<C-w>H", "n", false, true).callback or function() vim.cmd("wincmd H") end
+  local ibuf = h.bufs().input
+]]
+
+T.it("moves: the cursor is in the box for the last CursorMoved and WinEnter, and for every redraw", function()
+  for _, keys in ipairs({ "<C-w>H", "<C-w>r", "<C-w>=", "<C-w>T", "<C-w>2r" }) do
+    with_child(30, { below = true }, function(c)
+      c.focus("input")
+      c.lua([[
+        at = {}
+        for _, e in ipairs({ "CursorMoved", "WinEnter" }) do
+          vim.api.nvim_create_autocmd(e, { callback = function() at[e] = name(vim.api.nvim_get_current_win()) end })
+        end
+        drawn = {}
+        vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("drawn"), {
+          on_start = function() drawn[name(vim.api.nvim_get_current_win())] = true end,
+        })
+      ]])
+      local s = c.keys(keys)
+      T.eq({ s.cur, c.lua("return at") }, { "box", { CursorMoved = "box", WinEnter = "box" } }, keys)
+      T.eq(c.lua("return drawn"), { box = true }, keys .. ": a redraw")
+    end)
+  end
+end)
+
+T.it("recheck: a wrapper runs once for each key, however it is made (at most 20 calls)", function()
+  local wrapper = [[
+    calls = 0
+    local function wrapper()
+      calls = calls + 1
+      if calls > 20 then return end
+      %s
+      old()
+    end
+  ]]
+  local restore = wrapper:format("vim.keymap.set('n', '<C-w>H', old, { buffer = ibuf, desc = 'restored' })")
+  for what, case in pairs({
+    restores = { restore .. "vim.keymap.set('n', '<C-w>H', wrapper)", "<C-w>H" },
+    ["restores, another key"] = {
+      restore .. "vim.keymap.set('n', '<C-w>H', wrapper) vim.keymap.set('n', '<F6>', wrapper, { buffer = ibuf })",
+      "<F6>",
+    },
+    ["made in the same burst, another key"] = {
+      wrapper:format("") .. [[
+        vim.keymap.set("n", "<F5>", function()
+          vim.keymap.set("n", "<C-w>H", wrapper)
+          vim.keymap.set("n", "<F6>", wrapper)
+        end)
+      ]],
+      "<F5><F6>",
+    },
+    ["local, with our desc"] = {
+      wrapper:format("")
+        .. "vim.keymap.set('n', '<C-w>H', wrapper, { buffer = ibuf, desc = 'obelus: window command on the chat window' })",
+      "<C-w>H",
+    },
+  }) do
+    with_child(30, { below = true }, function(c)
+      c.focus("input")
+      c.lua(OLD .. case[1])
+      c.settle()
+      c.send(case[2])
+      vim.wait(150)
+      c.state()
+      T.eq(c.lua("return calls"), 1, what)
+    end)
+  end
+end)
+
+T.it("recheck: a user's own map to a saved function stays", function()
+  with_child(30, { below = true }, function(c)
+    c.focus("input")
+    c.lua(OLD .. "saved = old vim.keymap.set('n', '<F6>', old, { buffer = true, desc = 'my alias' })")
+    c.keys("l")
+    T.ok(c.lua("return vim.fn.maparg('<F6>', 'n', false, true).callback == saved"), "it is gone")
+  end)
+end)
+
+T.it("recheck: a nowait <C-w> map made in the same burst does not wait for a second key", function()
+  with_child(2, { below = true, before = "vim.o.timeoutlen = 1200" }, function(c)
+    c.focus("input")
+    c.lua([[
+      vim.keymap.set("n", "<F5>", function()
+        from = vim.uv.hrtime()
+        vim.keymap.set("n", "<C-w>", function() took = (vim.uv.hrtime() - from) / 1e6 end, { nowait = true })
       end)
+    ]])
+    c.settle()
+    c.send("<F5><C-w>")
+    vim.wait(1600) -- past 'timeoutlen'
+    local took = c.lua("return took")
+    T.ok(type(took) == "number" and took < 500, "the map ran after " .. tostring(took) .. " ms")
+  end)
+end)
+
+T.it("recheck: a <C-w> trigger that reads the keys and feeds them again (which-key) changes nothing", function()
+  -- as which-key does it: buffer-local and nowait, gone while the keys run
+  local TRIGGER = [[
+    local function add(buf)
+      vim.keymap.set("n", "<C-w>", function()
+        seen = (seen or 0) + 1
+        local count, keys = vim.v.count, vim.keycode("<C-w>")
+        repeat
+          local k = vim.fn.getcharstr()
+          keys = keys .. k
+        until not k:find("^%d$")
+        vim.keymap.del("n", "<C-w>", { buffer = buf })
+        vim.api.nvim_feedkeys((count > 0 and count or "") .. keys, "mit", false)
+        vim.defer_fn(function() add(buf) end, 30)
+      end, { buffer = buf, nowait = true, desc = "which-key-trigger" })
+    end
+    add(h.bufs().input)
+    add(h.bufs().history)
+  ]]
+  for _, keys in ipairs({
+    "<C-w>H",
+    "<C-w>J",
+    "<C-w>K",
+    "<C-w>L",
+    "<C-w>T",
+    "<C-w>r",
+    "<C-w>R",
+    "<C-w>x",
+    "<C-w>=",
+    "12<C-w>J",
+    "<C-w>12J",
+    "2<C-w>x",
+    "<C-w>2x",
+    "<C-w>2r",
+    "3<C-w>+",
+    "<C-w>-",
+    "8<C-w><lt>",
+    "<C-w>>",
+    "12<C-w>_",
+    "50<C-w>|",
+  }) do
+    for _, slow in ipairs({ false, true }) do
+      local got = {}
+      for _, where in ipairs({ "history", "input" }) do
+        with_child(30, { below = true, before = "vim.o.equalalways = false" }, function(c)
+          c.focus(where)
+          c.lua(TRIGGER)
+          c.settle()
+          if slow then
+            for k in keys:gsub("<lt>", "\1"):gsub("<C%-w>", "\2"):gmatch(".") do
+              c.send(k == "\1" and "<lt>" or k == "\2" and "<C-w>" or k)
+              vim.wait(30)
+            end
+          else
+            c.send(keys)
+          end
+          vim.wait(80)
+          got[where] = c.state()
+          T.eq(c.lua("return seen"), 1, keys .. ": the trigger")
+          got[where].err = c.lua("return vim.v.errmsg")
+        end)
+      end
+      local what, a, b = keys .. (slow and ", slow" or ""), got.history, got.input
+      T.eq({ b.layout, b.size, b.tabs, b.err }, { a.layout, a.size, a.tabs, a.err }, what)
+      T.eq({ b.valid, b.boxes, b.fits, b.same_tab }, { true, 1, true, true }, what)
     end
   end
 end)
 
-T.it("recheck: our map that a plugin saved and put back is still ours, and gives way to the user's", function()
-  with_child(30, { below = true }, function(c)
-    c.focus("input")
-    local was = c.state()
-    c.lua("saved = vim.fn.maparg('<C-w>H', 'n', false, true)")
-    c.focus("history")
-    c.focus("input")
-    c.keys("l")
-    c.lua("vim.keymap.del('n', '<C-w>H', { buffer = h.bufs().input }) vim.fn.mapset('n', false, saved)")
-    c.settle()
-    c.lua("vim.keymap.set('n', '<C-w>H', function() hit = (hit or 0) + 1 end)")
-    c.settle()
-    local s = c.keys("<C-w>H")
-    T.eq({ c.lua("return hit"), s.layout, s.size }, { 1, was.layout, was.size })
-  end)
+T.it(
+  "recheck: code that sizes the box twice in one burst: the box is put right, and a size key after it counts",
+  function()
+    -- (Neovim reports the second, equal size to nobody)
+    local before = "vim.keymap.set('n', '<F5>', function() vim.api.nvim_win_set_height(0, 2) end)"
+    nothing_changes("<F5><F5>", before)
+    with_child(30, { below = true, before = before }, function(c)
+      c.focus("input")
+      local rows = c.state().size.chat[2]
+      local s = c.keys("<F5><F5><C-w>+")
+      T.eq({ s.size.chat[2], s.box, s.fits }, { rows + 1, { 68, 3 }, true })
+    end)
+  end
+)
+
+T.it("recheck: keys of a :normal neither size nor move the chat, whatever runs after them; typed keys do", function()
+  local api = "call nvim_win_set_height(0, 2)"
+  for _, case in ipairs({
+    { ':execute "normal! \\<lt>C-w>-" | ' .. api .. "<CR>" },
+    { ':execute "normal! \\<lt>C-w>H" | call nvim_win_set_height(0, 12)<CR>' },
+    { "<F5>", [[vim.keymap.set('n', '<F5>', '<Cmd>execute "normal! \\<C-w>-" | ]] .. api .. [[<CR>')]] },
+    {
+      "<F5>",
+      [[vim.keymap.set('n', '<F5>', '<Cmd>execute "normal! \\<C-w>r" | call nvim_win_set_height(0, 12)<CR>')]],
+    },
+  }) do
+    nothing_changes(unpack(case, 1, 2))
+  end
+  -- (the command line and the <Cmd> are done: the typed key counts)
+  for _, case in ipairs({
+    { ":let g:x = 1<CR>3<C-w>+" },
+    { ":let g:x = 1<CR><C-w>r" },
+    { ":let g:x = 1<CR><C-w>12J" },
+    { "<F5>3<C-w>-", "vim.keymap.set('n', '<F5>', '<Cmd>let g:x = 1<CR>')" },
+    { "<F5><C-w>x", "vim.keymap.set('n', '<F5>', function() vim.g.x = 1 end)" },
+    -- (code reads the r, which is no command then)
+    { "<F5>r<C-w>x", "vim.keymap.set('n', '<F5>', function() vim.fn.getcharstr() end)" },
+    {
+      "<F5>r<C-w>x",
+      "vim.cmd('function! G() \\n call getchar() \\n endfunction') vim.keymap.set('n', '<F5>', '<Cmd>call G()<CR>')",
+    },
+  }) do
+    local keys, before = case[1], (case[2] or "") .. " vim.o.equalalways = false"
+    local from_history, from_box = both(keys, { below = true, before = before })
+    T.eq({ from_box.layout, from_box.size, from_box.fits }, { from_history.layout, from_history.size, true }, keys)
+  end
 end)
 
 T.it("recheck: a move whose count is not certain is refused, with the layout unchanged", function()
@@ -1348,6 +1528,7 @@ T.it("recheck: a move whose count is not certain is refused, with the layout unc
     { ":execute printf('%dwincmd H', 30)<CR>" },
     { ":12wincmd J | let g:x = 1<CR>" },
     { ":let g:x = 1 | wincmd L<CR>" },
+    { ':execute "normal! \\<lt>C-w>12J" | 2wincmd J<CR>' }, -- (its first count is read)
     { "<F5>", lua("12wincmd J") },
     { "<F5>", lua("wincmd L") },
     -- the key's count is read, but not what runs after it
@@ -1477,4 +1658,179 @@ T.it("F8: the view is at its bottom after <C-w>_, other windows and another tab"
       end)
     end
   end
+end)
+
+-- 6. an error, or another Neovim, never shows at each key ---------------------
+
+-- counts Obelus's messages; break_it(t, k): t[k] throws, until mend()
+local COUNT = [[
+  local mends = {}
+  function break_it(t, k)
+    local old = t[k]
+    t[k] = function() error("boom") end
+    mends[#mends + 1] = function() t[k] = old end
+  end
+  function mend()
+    for _, f in ipairs(mends) do f() end
+  end
+  said = {}
+  vim.notify = function(m) said[#said + 1] = m end
+  vim.v.errmsg = ""
+]]
+-- (at most 20 keys; `broken`: what throws, as Lua)
+for what, case in pairs({
+  ["on_key, in the box"] = { "input", "l", "break_it(vim.fn, 'expand')", "window keys" },
+  ["on_key, in another window"] = {
+    "plan",
+    "<Down>",
+    "break_it(vim.fn, 'keytrans')",
+    "typed window move",
+  },
+  ["CmdlineLeave"] = { "input", ":let g:x = 1<CR>", "break_it(vim.fn, 'getcmdline')", "window keys" },
+  ["SafeState"] = { "input", "l", "break_it(require('obelus.config'), 'chat_key')", "window keys" },
+  ["TextChangedI"] = { "input", "a", "break_it(vim.api, 'nvim_win_text_height')", "height" },
+  ["WinScrolled"] = { "history", "<C-y>", "break_it(vim.fn, 'getwininfo')", "following the bottom" },
+  ["WinResized"] = {
+    "history",
+    "<C-w>+",
+    "break_it(require('obelus.thread'), 'build')",
+    "after a resize",
+  },
+  ["the way back to the box"] = {
+    "input",
+    "<C-w>=",
+    "break_it(require('obelus.thread'), 'build')",
+    "window keys",
+    "after a resize", -- then <C-w>= is Neovim's own in the box, and resizes
+  },
+  ["making the chat window current"] = {
+    "input",
+    "<C-w>r",
+    [[
+      local create = vim.api.nvim_create_autocmd
+      vim.api.nvim_create_autocmd = function(e, ...)
+        if type(e) == "table" and e[1] == "CursorMoved" then error("boom") end
+        return create(e, ...)
+      end
+    ]],
+    "window keys",
+  },
+}) do
+  T.it("safe: an error in " .. what .. ": one message for each part, once, and later keys work", function()
+    local where, key, broken, part, also = unpack(case, 1, 5)
+    with_child(30, { below = true }, function(c)
+      if where == "plan" then
+        c.lua("vim.api.nvim_set_current_win(plan)")
+      else
+        c.focus(where)
+      end
+      if what == "the way back to the box" then
+        c.keys("<C-w>=") -- (a second one resizes nothing)
+      end
+      c.state()
+      c.lua(COUNT .. broken)
+      if what == "TextChangedI" then
+        c.send("i")
+      end
+      for _ = 1, 20 do
+        c.send(key)
+        vim.wait(8)
+      end
+      c.settle()
+      local said = c.lua("return said")
+      T.eq(#said, also and 2 or 1, vim.inspect(said))
+      for n, m in ipairs(said) do
+        T.contains(m, "obelus: off until Neovim restarts")
+        T.contains(m, n == 1 and part or also)
+        T.contains(m, "boom")
+        T.ok(not m:find("\n"), m)
+      end
+      T.ok(not c.lua("return vim.fn.execute('messages')"):find("boom", 1, true), "an error of Neovim's too")
+      local at = c.lua("return name(vim.api.nvim_get_current_win())")
+      T.eq(at, where == "input" and "box" or where == "history" and "chat" or where, "the cursor")
+      -- text, with what threw mended (the part stays off)
+      c.lua("mend() vim.cmd.stopinsert() vim.api.nvim_set_current_win(box()) h.set_draft('') said = {}")
+      c.settle()
+      T.eq(c.keys("ihello<Esc>").text, "hello")
+      T.eq(c.lua("return #said"), 0)
+      T.eq(c.lua("return vim.on_key()"), 1, "its listener")
+    end)
+  end)
+end
+
+-- An update can make Neovim's core call another function. (With vim._on_key = nil
+-- and the core as it is, Neovim 0.12.6 itself ends with a PANIC at the next key:
+-- here, the core keeps its way in, and only Obelus finds another vim._on_key.)
+local REAL = "local real, at_open = vim._on_key, require('obelus.api').open_chat "
+for what, case in pairs({
+  ["missing when the chat opens"] = {
+    REAL
+      .. "require('obelus.api').open_chat = function(o) vim._on_key = nil local h = at_open(o) vim._on_key = real return h end",
+    "",
+    "missing",
+  },
+  ["missing at a key"] = {
+    "",
+    "local real = vim._on_key local function core(...) vim._on_key = nil local r = real(...) vim._on_key = core return r end vim._on_key = core",
+    "missing",
+  },
+  ["replaced by a wrapper"] = {
+    "",
+    "local real = vim._on_key vim._on_key = function(...) return real(...) end",
+    "replaced",
+  },
+  ["not what calls the handlers"] = {
+    "local on = vim.on_key vim.on_key = function(f, ...) if f then handler = f end return on(f, ...) end",
+    [[
+      local real = vim._on_key
+      local function core(key, typed) vim._on_key = real handler(key, typed) vim._on_key = core end
+      vim._on_key = core
+    ]],
+    "does not call",
+  },
+  ["called by other Lua code of Neovim's"] = {
+    "",
+    "local real = vim._on_key local function core(...) vim._on_key = real local r = real(...) vim._on_key = core return r end vim._on_key = core",
+    "in another way",
+  },
+}) do
+  T.it("safe: vim._on_key " .. what .. ": window keys are off, with one message, and all else works", function()
+    local before, after, why = unpack(case)
+    with_child(30, { below = true, before = COUNT .. " vim.o.eventignore = 'SafeState' " .. before }, function(c)
+      c.focus("input")
+      local was = c.state()
+      c.lua(after)
+      for _ = 1, 20 do
+        c.send("l")
+        vim.wait(8)
+      end
+      c.settle()
+      local said = c.lua("return said")
+      T.eq(#said, 1, vim.inspect(said))
+      T.contains(said[1], "window keys and size commands in the reply box (vim._on_key ")
+      T.contains(said[1], why)
+      -- the keys are Neovim's own now: the chat window stays, and the box is put right
+      for _, keys in ipairs({ "5<C-w>+", "<C-w>r", ":resize 12<CR>", "<C-w>H" }) do
+        local s = c.keys(keys)
+        T.eq(
+          { s.layout, s.size, s.box, s.fits, s.boxes, s.cur },
+          { was.layout, was.size, was.box, true, 1, "box" },
+          keys
+        )
+      end
+      T.eq(c.keys("ihello<Esc>").text, "hello")
+      T.eq(c.lua("return #said"), 1)
+    end)
+  end)
+end
+
+T.it("safe: vim._on_key replaced is also seen while Neovim waits, with no key", function()
+  with_child(2, { before = COUNT }, function(c)
+    c.focus("input")
+    c.state()
+    c.lua("vim._on_key = (function(real) return function(...) return real(...) end end)(vim._on_key)")
+    c.settle()
+    T.eq(c.lua("return #said"), 1)
+    T.contains(c.lua("return said[1]"), "vim._on_key was replaced")
+  end)
 end)
