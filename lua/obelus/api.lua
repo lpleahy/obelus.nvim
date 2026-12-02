@@ -41,6 +41,8 @@ local CAPABILITIES = {
   -- "notice", and an "error" with a short `message`: shown as display-only rows
   turn_events = true,
   chat_view = true, -- api.open_chat{} and a backend's optional store.get_chat (:h obelus-api-chat)
+  chat_look = true, -- api.open_chat{ look = "plain"|"bubbles" }
+  chat_box_rows = true, -- api.open_chat{ box_rows = { min?, max?, history? } }
 }
 M.capabilities = setmetatable({}, {
   __index = CAPABILITIES,
@@ -946,6 +948,8 @@ end
 ---@field agent_name? string the agent turn header
 ---@field keys? obelus.api.ChatKey[] buffer-local keys on the history and the reply box
 ---@field focus? "input"|"history"|false default "input"
+---@field look? "bubbles"|"plain" default "bubbles"; keys.chat.look switches it
+---@field box_rows? { min?: integer, max?: integer, history?: integer } the reply box's rows (default 3, 10, 0)
 ---@field on_close? fun(h: obelus.api.ChatHandle, reason: "user"|"window"|"backend"|"replaced")
 
 ---@class obelus.api.ChatHandle
@@ -1098,6 +1102,24 @@ function M.open_chat(opts)
   end
   if opts.keys ~= nil and type(opts.keys) ~= "table" then
     return nil, "open_chat: keys must be a list"
+  end
+  if opts.look ~= nil and opts.look ~= "bubbles" and opts.look ~= "plain" then
+    return nil, 'open_chat: look must be "bubbles" or "plain"'
+  end
+  if opts.box_rows ~= nil then
+    if type(opts.box_rows) ~= "table" then
+      return nil, "open_chat: box_rows must be a table { min?, max?, history? }"
+    end
+    for _, k in ipairs({ "min", "max", "history" }) do
+      local n, least = opts.box_rows[k], k == "history" and 0 or 1
+      if n ~= nil and (type(n) ~= "number" or n % 1 ~= 0 or n < least or n > 1000) then
+        return nil, ("open_chat: box_rows.%s must be a whole number from %d to 1000"):format(k, least)
+      end
+    end
+    local r = vim.tbl_extend("force", require("obelus.chatview").LOOK.box_rows, opts.box_rows)
+    if r.max < r.min then
+      return nil, ("open_chat: box_rows.max (%d) is under box_rows.min (%d)"):format(r.max, r.min)
+    end
   end
   local bid = tostring(opts.id)
   local c = chats[chat_id(b.name, bid)]

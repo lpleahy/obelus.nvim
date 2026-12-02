@@ -216,13 +216,19 @@ end
 -- both 0xRRGGBB integers), so derived surfaces need no colour literals of their own.
 M.blend = blend
 
-function M.setup_highlights()
-  local cc = (require("obelus.config").options.render or {}).colors or {}
-  local p = resolve_palette()
+-- The plain look of one chat view (api.open_chat{ look = "plain" }): the same
+-- groups, with the same names, derived with no fill, in highlight namespaces
+-- that the view sets on its windows (nvim_win_set_hl_ns). A group that is not
+-- in them comes from the global ones. Obelus's own groups do not change.
+M.PLAIN_NS = vim.api.nvim_create_namespace("obelus_chat_plain")
+M.PLAIN_BOX_NS = vim.api.nvim_create_namespace("obelus_chat_plain_box") -- the reply box: also its window groups
+
+-- the groups of palette `p` in namespace `ns`
+local function define(ns, p)
   local bg, fg, accent, agentc, meta, brand, mentionc = p.bg, p.fg, p.accent, p.agent, p.meta, p.brand, p.mention
   local band, reply, codeb, rcodeb = p.band, p.reply, p.codeb, p.rcodeb
   local set = function(name, opts)
-    vim.api.nvim_set_hl(0, name, opts)
+    vim.api.nvim_set_hl(ns, name, opts)
   end
   set("ObelusThreadBar", { fg = accent, bg = band })
   set("ObelusThreadBg", { bg = band })
@@ -297,6 +303,18 @@ function M.setup_highlights()
   -- through, and its chrome is BRAND-tinted, which is exactly why the mention
   -- accent is a different colour (see mentionc above)
   set("ObelusMention", { fg = mentionc, bold = true })
+end
+
+function M.setup_highlights()
+  local cc = (require("obelus.config").options.render or {}).colors or {}
+  local p = resolve_palette()
+  local bg, brand = p.bg, p.brand
+  define(0, p)
+  -- the plain look of a chat view: the same palette, no fill (as render.transparent)
+  local plain = vim.deepcopy(p)
+  plain.band, plain.reply, plain.codeb, plain.rcodeb, plain.inbg = nil, nil, nil, nil, nil
+  define(M.PLAIN_NS, plain)
+  define(M.PLAIN_BOX_NS, plain)
   -- Visual-selection inside the chat windows (remapped per-window via chat_winhl —
   -- Visual elsewhere is untouched). The theme's Visual usually sits at nearly the
   -- SAME luminance as obelus's tinted bubbles and recessed code boxes, so a
@@ -315,7 +333,7 @@ function M.setup_highlights()
       or 0x000000
     sbg = blend(lift, blend(brand, vbase, 0.3), 0.16)
   end
-  set("ObelusVisual", { bg = sbg })
+  vim.api.nvim_set_hl(0, "ObelusVisual", { bg = sbg })
 end
 
 -- markview harmonization ---------------------------------------------------

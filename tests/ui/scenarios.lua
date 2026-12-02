@@ -859,6 +859,30 @@ scenario("api_chat_reply_multiline", function()
   C.settle()
 end)
 
+-- each look (opts.look) with the reply box's rows of a narrow study chat
+-- (opts.box_rows): empty (one row), three lines (growing) and fifteen lines
+-- (at its cap: 10 rows, or fewer where the history keeps 10)
+for _, look in ipairs({ "plain", "bubbles" }) do
+  for _, case in ipairs({ { "empty", 0 }, { "growing", 3 }, { "cap", 15 } }) do
+    scenario("api_chat_look_" .. look .. "_" .. case[1], function()
+      local ctx = fresh()
+      memo_chats(ctx, { s1 = MEMO_CHAT })
+      local h = open_chat("s1", right_split(), { look = look, box_rows = { min = 1, max = 10, history = 10 } })
+      local lines = {}
+      for i = 1, case[2] do
+        lines[i] = "line " .. i .. " of an invented reply that is long enough to wrap in a narrow box"
+      end
+      local buf = h.bufs().input
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, #lines > 0 and lines or { "" })
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+      C.settle()
+      -- the cursor on the last line, as after typing: the box shows its end
+      vim.api.nvim_win_set_cursor(vim.fn.bufwinid(buf), { math.max(#lines, 1), 0 })
+      C.settle()
+    end)
+  end
+end
+
 -- a 12-item numbered plan whose items wrap: hanging indent, no ">" quotes
 local PLAN = { "**Plan proposal 1**", "" }
 for i = 1, 12 do

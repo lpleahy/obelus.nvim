@@ -22,7 +22,11 @@ M.LOOK = {
   title_hl = "ObelusInputHeader", -- a float title's highlight
   header_hl = "ObelusChrome", -- opts.header lines and the closed reason
   box_title = " reply ",
-  box_rows = { min = 3, max = 10 },
+  -- a view's reply box (opts.box_rows sets each field for one view): `min` rows
+  -- when empty, growing as you type to `max`, never leaving the history fewer
+  -- than `history` rows; then the box scrolls inside itself
+  box_rows = { min = 3, max = 10, history = 0 },
+  look = "bubbles", -- a view's look when opts.look is unset: "bubbles" (fills) or "plain" (none)
   box_winhl = "Normal:ObelusInput,NormalFloat:ObelusInput,FloatBorder:ObelusInputBorder,"
     .. "FloatTitle:ObelusInputHeader,EndOfBuffer:ObelusInput",
 }
@@ -79,15 +83,27 @@ local function box_text(v)
   return vim.trim(table.concat(vim.api.nvim_buf_get_lines(v.ibuf, 0, -1, false), "\n"))
 end
 
--- the box's rows: its text's screen height (wrapped lines count), clamped
+-- a window's text rows (no winbar)
+local function text_rows(win)
+  return (vim.fn.getwininfo(win)[1] or {}).height or vim.api.nvim_win_get_height(win)
+end
+
+-- the box's rows: its text's screen height (wrapped lines count), from `min`
+-- to `max`, and never so many that the history has fewer than `history` rows
+-- (the box and its two border rows cover the rest of the window)
 local function input_rows(v)
-  local n = M.LOOK.box_rows.min
+  local r = vim.tbl_extend("force", M.LOOK.box_rows, v.opts.box_rows or {})
+  local n = r.min
   if win_ok(v.iwin) then
     n = vim.api.nvim_win_text_height(v.iwin, {}).all
   elseif buf_ok(v.ibuf) then
     n = vim.api.nvim_buf_line_count(v.ibuf)
   end
-  return math.max(M.LOOK.box_rows.min, math.min(n, M.LOOK.box_rows.max))
+  local most = r.max
+  if r.history > 0 and live(v) then
+    most = math.min(most, text_rows(v.win) - 2 - r.history)
+  end
+  return math.max(r.min, math.min(n, most))
 end
 
 -- screen rows the bordered box covers = the blank rows reserved under the history
@@ -143,6 +159,40 @@ local function lines_of(list)
   return out
 end
 
+-- A user's map of `lhs` in `buf`: a buffer or global one with that key, or
+-- one that starts with it (our nowait map would hide it), whatever its right
+-- side. `ours` (our map's callback) is not one.
+local function user_map(buf, lhs, ours)
+  local k = vim.keycode(lhs)
+  for _, maps in ipairs({ vim.api.nvim_buf_get_keymap(buf, "n"), vim.api.nvim_get_keymap("n") }) do
+    for _, m in ipairs(maps) do
+      if (ours == nil or m.callback ~= ours) and vim.startswith(vim.keycode(m.lhs), k) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- The look key while our map of it is in `buf`, for the hint footer and the
+-- key itself. A map of that key that the user made since wins: ours goes.
+local function look_key(v, buf)
+  local m = v.look_maps[buf]
+  if not (m and buf_ok(buf)) then
+    return nil
+  end
+  local here = false
+  for _, km in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+    here = here or km.callback == m.fn
+  end
+  if here and user_map(buf, m.lhs, m.fn) then
+    pcall(vim.keymap.del, "n", m.lhs, { buffer = buf })
+    here = false
+  end
+  v.look_maps[buf] = here and m or nil
+  return here and m.lhs or nil
+end
+
 local function footer(v)
   if not require("obelus.render").hints_shown() then
     return nil
@@ -156,6 +206,10 @@ local function footer(v)
     { "pin", "<M-b>", "bottom" },
   }) do
     segs[#segs + 1] = config.chat_hint(k[1], k[2], k[3])
+  end
+  local look = look_key(v, v.ibuf)
+  if look then
+    segs[#segs + 1] = config.pretty_key(look) .. " look"
   end
   for _, k in ipairs(v.opts.keys or {}) do
     if type(k.desc) == "string" and k.desc ~= "" then
@@ -280,10 +334,6 @@ end
 -- keys run by a repaint (each progress tick while a reply streams) reach
 -- every vim.on_key listener with the history current, and a cursor plugin
 -- then re-reads the cursor.
-local function text_rows(win)
-  return (vim.fn.getwininfo(win)[1] or {}).height or vim.api.nvim_win_get_height(win)
-end
-
 -- the seated view's topline and topfill: the last line at the window's bottom
 local function seated_top(v)
   local win, last = v.win, vim.api.nvim_buf_line_count(v.buf)
@@ -440,6 +490,63 @@ local function focus(v, where)
   else
     vim.api.nvim_set_current_win(v.iwin)
   end
+end
+
+-- The look of a view's windows: "plain" sets the plain namespaces of
+-- thread.setup_highlights on them, "bubbles" Neovim's global one. A window
+-- namespace hides 'winhighlight' (NVIM v0.12.6), so the box maps its window
+-- groups in its own plain namespace, and a window given back to the global one
+-- sets its 'winhighlight' again, or Neovim would not use it.
+local function window_look(w, ns)
+  local now = vim.api.nvim_get_hl_ns({ winid = w })
+  local thread = require("obelus.thread")
+  local ours = now == thread.PLAIN_NS or now == thread.PLAIN_BOX_NS
+  if now == ns or (ns == 0 and not ours) then
+    return
+  end
+  vim.api.nvim_win_set_hl_ns(w, ns)
+  if ns == 0 then
+    local winhl = vim.wo[w].winhighlight
+    vim.wo[w].winhighlight = ""
+    vim.wo[w].winhighlight = winhl
+  end
+end
+
+local box_links -- the box's window groups, linked once in its plain namespace
+local function apply_look(v)
+  local thread = require("obelus.thread")
+  local plain = v.look == "plain"
+  if not box_links then
+    box_links = true
+    for _, pair in ipairs(vim.split(M.LOOK.box_winhl, ",", { plain = true })) do
+      local from, to = pair:match("^(.-):(.*)$")
+      vim.api.nvim_set_hl(thread.PLAIN_BOX_NS, from, { link = to })
+    end
+  end
+  if live(v) then
+    window_look(v.win, plain and thread.PLAIN_NS or 0)
+  end
+  if win_ok(v.iwin) then
+    window_look(v.iwin, plain and thread.PLAIN_BOX_NS or 0)
+  end
+end
+
+-- keys.chat.look and handle.set_look: this view's look, or the other one
+local function set_look(v, look)
+  v.look = look or (v.look == "plain" and "bubbles" or "plain")
+  apply_look(v)
+end
+
+local function toggle_look(v)
+  if not live(v) then
+    return
+  end
+  set_look(v)
+  local note = ""
+  if v.look == "bubbles" and require("obelus.config").transparent() then
+    note = " (the plain look of the session is on: no fills until it is off)"
+  end
+  vim.notify("obelus: chat look " .. v.look .. note, vim.log.levels.INFO)
 end
 
 local function toggle_maximize(v)
@@ -656,6 +763,47 @@ local function send(v, text)
   return true
 end
 
+-- keys.chat.look: mapped only in a buffer where the user has no map of that
+-- key, and given up as soon as they make one (look_key): whenever Neovim
+-- waits for a key in that buffer, on entering it and at each paint. A map
+-- made by keys typed ahead of ours is found when ours runs: it goes, and the
+-- key it returns is mapped again, so the user's map gets it as typed (count,
+-- register, and the keys after it, in order).
+local function look_map(v, buf)
+  local lhs = require("obelus.config").chat_key("look", "gl")
+  if not lhs or user_map(buf, lhs) then
+    return
+  end
+  local fn = function()
+    if look_key(v, buf) then
+      -- a command, as a callback map is: it takes the count and register typed before it
+      return ("<Cmd>lua require('obelus.chatview')._look_key(%d)<CR>"):format(buf)
+    end
+    return "<Ignore>" .. lhs -- mapped again: a right side that starts with its own key would not be
+  end
+  vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, silent = true, expr = true, remap = true })
+  v.look_maps[buf] = { lhs = lhs, fn = fn }
+  vim.api.nvim_create_autocmd({ "SafeState", "BufEnter" }, {
+    group = v.group,
+    buffer = buf,
+    callback = function()
+      if v.look_maps[buf] and not look_key(v, buf) and live(v) then
+        place_box(v) -- the footer without the key
+      end
+    end,
+  })
+end
+
+---The look key's own command (look_map), in the view that owns `buf`.
+---@param buf integer
+function M._look_key(buf)
+  for _, v in ipairs(views) do
+    if v.look_maps and v.look_maps[buf] then
+      return toggle_look(v)
+    end
+  end
+end
+
 local function map_keys(v, buf, box)
   local config = require("obelus.config")
   local o = { buffer = buf, nowait = true, silent = true }
@@ -714,6 +862,7 @@ local function map_keys(v, buf, box)
   bind("n", "maximize", "Z", function()
     toggle_maximize(v)
   end)
+  look_map(v, buf)
   bind("n", "close", "q", function()
     h.close()
   end)
@@ -1209,6 +1358,7 @@ function paint(v)
   vim.api.nvim_buf_set_lines(v.buf, 0, -1, false, lines)
   vim.bo[v.buf].modifiable = false
   panel._decorate(decos, v.buf, v.win)
+  apply_look(v) -- also on a window or box that the view has taken since
   if v.follow then
     v.seating = true
     pcall(seat, v, math.max(#lines - br, 1))
@@ -1295,6 +1445,9 @@ function finish(v, reason, close_win)
   end
   pcall(vim.api.nvim_del_augroup_by_id, v.group)
   require("obelus.panel")._clear_bars(v.buf)
+  if win_ok(v.win) then
+    pcall(window_look, v.win, 0) -- a window that stays has no look of the view
+  end
   if win_ok(v.iwin) then
     pcall(vim.api.nvim_win_close, v.iwin, true)
   end
@@ -1365,6 +1518,18 @@ local function make_handle(v)
   end
   function h.close()
     finish(v, "user", true)
+  end
+  function h.look()
+    return v.look
+  end
+  function h.set_look(look)
+    vim.validate("look", look, function(l)
+      return l == nil or l == "plain" or l == "bubbles"
+    end, '"plain", "bubbles" or nil')
+    if live(v) then
+      set_look(v, look)
+    end
+    return v.look
   end
   return h
 end
@@ -1511,6 +1676,7 @@ function M.open(id, opts)
   end
   if v then -- the same chat again: reuse the view, moved to `win` when it differs
     v.opts = vim.tbl_extend("force", v.opts, opts)
+    v.look = opts.look or v.look
     if opts.header then
       v.header = lines_of(opts.header)
     end
@@ -1521,6 +1687,7 @@ function M.open(id, opts)
       local blank = vim.api.nvim_create_buf(false, true)
       vim.bo[blank].bufhidden = "wipe"
       pcall(vim.api.nvim_win_set_buf, old, blank) -- the old window stays, empty
+      pcall(window_look, old, 0)
       pcall(vim.api.nvim_clear_autocmds, { group = v.group, pattern = tostring(old) })
       watch_window(v)
     end
@@ -1531,7 +1698,8 @@ function M.open(id, opts)
     end
   else
     seq = seq + 1
-    v = { id = id, win = win, opts = opts, header = lines_of(opts.header), follow = true }
+    v = { id = id, win = win, opts = opts, header = lines_of(opts.header), follow = true, look_maps = {} }
+    v.look = opts.look or M.LOOK.look
     v.group = vim.api.nvim_create_augroup("obelus_chatview_" .. seq, { clear = true })
     v.handle = make_handle(v)
     local buf = vim.api.nvim_create_buf(false, true)
