@@ -686,7 +686,13 @@ keys.chat                                            *obelus-config-keys.chat*
                                (|obelus-api-chat| only; the conversation
                                and the reply box, normal mode). The plain
                                look of the session (|:ObelusTransparent|)
-                               wins: while it is on, neither look has fills
+                               wins: while it is on, neither look has fills.
+                               Mapped only where the key is free: a map of
+                               your own (global, or in that buffer, or one
+                               that starts with the key), made before or
+                               after, wins, and the hint footer then leaves
+                               it out. The handle's `set_look()` switches
+                               the look with or without the key
     maximize       `Z`         Toggle the chat popup full-screen and back
                                (also works while HOVERING: bound on the source
                                buffer only while its preview is showing — the
@@ -828,7 +834,8 @@ local to those inputs, not `keys.prefix`-based) are configured as a group via
     wrap           `W`         Toggle wrap in the CHAT window (below)
     pin            `<M-b>`     Back to the bottom, kept there while a reply
                                streams (|obelus-api-chat| only)
-    look           `gl`        Bubbles <-> plain (|obelus-api-chat| only)
+    look           `gl`        Bubbles <-> plain (|obelus-api-chat| only;
+                               only where you have no map of that key)
     maximize       `Z`         Toggle the chat popup full-screen and back
 
 nvim cannot horizontally scroll a WRAPPED window. `W` (chat window only, not
@@ -1816,7 +1823,8 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
                     dividers `┄`, the names and the reply box's border keep
                     their colours). For this view only: Obelus's colour
                     groups stay as they are. `look` (|obelus-config-keys.chat|,
-                    `gl`) switches it. The session's plain look
+                    `gl`, where you have no map of that key) and
+                    `set_look()` switch it. The session's plain look
                     (|:ObelusTransparent|, `<prefix>O`) wins: while it is on,
                     a bubbles view has no fills either.
       box_rows?     { min?, max?, history? }: the reply box's rows. An empty
@@ -1831,7 +1839,9 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     The handle: `valid()`, `win()`, `bufs()` -> { history, input },
     `focus(where?)`, `refresh()` (read `get_chat` again; a reply in flight
     and the draft stay), `set_header(lines)`, `set_draft(text)`,
-    `send(text?)` (the draft, or `text`, as <CR> does) and `close()`.
+    `send(text?)` (the draft, or `text`, as <CR> does), `look()`,
+    `set_look(look?)` ("plain" or "bubbles"; nil switches to the other;
+    returns the look) and `close()`.
     Sends go through `transport.send` exactly as a thread's, and turn
     events show as on a thread. |obelus-config-keys.chat| applies in the
     reply box (<CR> sends from normal mode). A typed move into the view

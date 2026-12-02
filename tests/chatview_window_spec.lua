@@ -2080,6 +2080,97 @@ T.it("look: keys.chat.look rebinds the key or removes it; the hint footer lists 
   end)
 end)
 
+-- The look key and the user's own maps. `mine` is the user's map: it counts
+-- its runs. Each case types `keys` in the history and then in the box of a
+-- plain view, and wants the user's map to run `hits` times, the view's look
+-- after (read from its windows), and the look hint in the footer (or none).
+local MINE = "hits = 0 function mine() hits = hits + 1 end "
+local GL = MINE .. "vim.keymap.set('n', 'gl', mine) "
+local FT = "vim.api.nvim_create_autocmd('FileType', { callback = function(a) "
+  .. "vim.keymap.set('n', 'gl', mine, { buffer = a.buf }) end }) "
+local MAP_CASES = {
+  { "a global map of gl made before Obelus loads", before = GL, hits = 2, look = "plain" },
+  { "a global map of gl made after the view opened", after = GL, hits = 2, look = "plain" },
+  { "a FileType map of gl in the view's buffers, made before its own", before = MINE .. FT, hits = 2, look = "plain" },
+  {
+    "a map of gl in the view's buffers, made after its own",
+    after = MINE .. "for _, b in pairs(h.bufs()) do vim.keymap.set('n', 'gl', mine, { buffer = b }) end",
+    hits = 2,
+    look = "plain",
+  },
+  {
+    "keys.chat.look set to a key that the user maps",
+    chat = { look = "<F5>" },
+    before = MINE .. "vim.keymap.set('n', '<F5>', mine)",
+    keys = "<F5>",
+    hits = 2,
+    look = "plain",
+  },
+  {
+    "a global map that starts with gl",
+    before = MINE .. "vim.keymap.set('n', 'gla', mine)",
+    keys = "gla",
+    hits = 2,
+    look = "plain",
+  },
+  { "keys.chat.look = false", chat = { look = false }, hits = 0, look = "plain" },
+  {
+    "a custom key free, gl the user's",
+    chat = { look = "<F4>" },
+    before = GL,
+    keys = "gl<F4>",
+    hits = 2,
+    look = "plain",
+    hint = "<F4> look",
+  },
+}
+for _, case in ipairs(MAP_CASES) do
+  T.it(
+    "look key: " .. case[1] .. ": the user's map runs; the footer lists only a mapped key; the API still switches",
+    function()
+      with_child(2, { before = case.before, chat = case.chat, open = { look = "plain" } }, function(c)
+        c.lua([[
+        h.set_draft('draft text')
+        require('obelus').toggle_hints()
+        function look()
+          local plain = require('obelus.thread').PLAIN_NS
+          local a, b = vim.api.nvim_get_hl_ns({ winid = h.win() }), vim.api.nvim_get_hl_ns({ winid = box() })
+          local l = a == plain and 'plain' or 'bubbles'
+          return l == (b == require('obelus.thread').PLAIN_BOX_NS and 'plain' or 'bubbles') and l or 'mixed'
+        end
+        function footer()
+          require('obelus.chatview').refresh()
+          vim.cmd('redraw')
+          local f = vim.api.nvim_win_get_config(box()).footer
+          local t = {}
+          for _, p in ipairs(type(f) == 'table' and f or {}) do t[#t + 1] = p[1] end
+          return table.concat(t)
+        end
+      ]])
+        if case.after then
+          c.lua(case.after)
+        end
+        for _, where in ipairs({ "history", "input" }) do
+          c.focus(where)
+          c.keys(case.keys or "gl")
+        end
+        local got = c.lua("return { hits = hits or 0, look = look(), footer = footer() }")
+        T.eq({ got.hits, got.look }, { case.hits, case.look }, "the user's map runs, the look stays")
+        T.contains(got.footer, "bottom", "the footer")
+        if case.hint then
+          T.contains(got.footer, case.hint, "the footer lists the key")
+        else
+          T.ok(not got.footer:find("look", 1, true), "the footer lists a key that is not ours: " .. got.footer)
+        end
+        local api = c.lua(
+          "local a = h.set_look('bubbles') local la = look() local b = h.set_look() return { a, la, b, look(), h.look() }"
+        )
+        T.eq(api, { "bubbles", "bubbles", "plain", "plain", "plain" }, "set_look")
+      end)
+    end
+  )
+end
+
 T.it(
   "box_rows: typed lines grow the one-row box until the history would drop under 10 rows; then it scrolls",
   function()

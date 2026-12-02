@@ -159,6 +159,39 @@ local function lines_of(list)
   return out
 end
 
+-- A user's map of `lhs` in `buf`: a buffer or global one with that key, or
+-- one that starts with it (our nowait map would hide it). `ours` is not one.
+local function user_map(buf, lhs, ours)
+  local k = vim.keycode(lhs)
+  for _, maps in ipairs({ vim.api.nvim_buf_get_keymap(buf, "n"), vim.api.nvim_get_keymap("n") }) do
+    for _, m in ipairs(maps) do
+      if m.callback ~= ours and vim.startswith(vim.keycode(m.lhs), k) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- The look key while our map of it is in `buf`, for the hint footer and the
+-- key itself. A map of that key that the user made since wins: ours goes.
+local function look_key(v, buf)
+  local m = v.look_maps[buf]
+  if not (m and buf_ok(buf)) then
+    return nil
+  end
+  local here = false
+  for _, km in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+    here = here or km.callback == m.fn
+  end
+  if here and user_map(buf, m.lhs, m.fn) then
+    pcall(vim.keymap.del, "n", m.lhs, { buffer = buf })
+    here = false
+  end
+  v.look_maps[buf] = here and m or nil
+  return here and m.lhs or nil
+end
+
 local function footer(v)
   if not require("obelus.render").hints_shown() then
     return nil
@@ -170,9 +203,12 @@ local function footer(v)
     { "save", "<C-s>", "save" },
     { "cycle", "<Tab>", "history" },
     { "pin", "<M-b>", "bottom" },
-    { "look", "gl", "look" },
   }) do
     segs[#segs + 1] = config.chat_hint(k[1], k[2], k[3])
+  end
+  local look = look_key(v, v.ibuf)
+  if look then
+    segs[#segs + 1] = config.pretty_key(look) .. " look"
   end
   for _, k in ipairs(v.opts.keys or {}) do
     if type(k.desc) == "string" and k.desc ~= "" then
@@ -494,13 +530,17 @@ local function apply_look(v)
   end
 end
 
--- keys.chat.look: this view's look, the other one
+-- keys.chat.look and handle.set_look: this view's look, or the other one
+local function set_look(v, look)
+  v.look = look or (v.look == "plain" and "bubbles" or "plain")
+  apply_look(v)
+end
+
 local function toggle_look(v)
   if not live(v) then
     return
   end
-  v.look = v.look == "plain" and "bubbles" or "plain"
-  apply_look(v)
+  set_look(v)
   local note = ""
   if v.look == "bubbles" and require("obelus.config").transparent() then
     note = " (the plain look of the session is on: no fills until it is off)"
@@ -722,6 +762,25 @@ local function send(v, text)
   return true
 end
 
+-- keys.chat.look: mapped only in a buffer where the user has no map of that
+-- key, and given up when they make one later (look_key)
+local function look_map(v, buf)
+  local lhs = require("obelus.config").chat_key("look", "gl")
+  if not lhs or user_map(buf, lhs) then
+    return
+  end
+  local fn
+  fn = function()
+    if look_key(v, buf) then
+      toggle_look(v)
+    else -- the user's map, made since
+      vim.api.nvim_feedkeys(vim.keycode(lhs), "m", false)
+    end
+  end
+  vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, silent = true })
+  v.look_maps[buf] = { lhs = lhs, fn = fn }
+end
+
 local function map_keys(v, buf, box)
   local config = require("obelus.config")
   local o = { buffer = buf, nowait = true, silent = true }
@@ -780,9 +839,7 @@ local function map_keys(v, buf, box)
   bind("n", "maximize", "Z", function()
     toggle_maximize(v)
   end)
-  bind("n", "look", "gl", function()
-    toggle_look(v)
-  end)
+  look_map(v, buf)
   bind("n", "close", "q", function()
     h.close()
   end)
@@ -1439,6 +1496,18 @@ local function make_handle(v)
   function h.close()
     finish(v, "user", true)
   end
+  function h.look()
+    return v.look
+  end
+  function h.set_look(look)
+    vim.validate("look", look, function(l)
+      return l == nil or l == "plain" or l == "bubbles"
+    end, '"plain", "bubbles" or nil')
+    if live(v) then
+      set_look(v, look)
+    end
+    return v.look
+  end
   return h
 end
 
@@ -1606,7 +1675,7 @@ function M.open(id, opts)
     end
   else
     seq = seq + 1
-    v = { id = id, win = win, opts = opts, header = lines_of(opts.header), follow = true }
+    v = { id = id, win = win, opts = opts, header = lines_of(opts.header), follow = true, look_maps = {} }
     v.look = opts.look or M.LOOK.look
     v.group = vim.api.nvim_create_augroup("obelus_chatview_" .. seq, { clear = true })
     v.handle = make_handle(v)
