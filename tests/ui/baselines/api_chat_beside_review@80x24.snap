@@ -416,8 +416,8 @@ B3 ns=obelus_panel (31)
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#be361c2ee7b4>
 + buf([scratch]) n dd  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#e4492c1df2ce>
 + buf([scratch]) n gd  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#4c7d16661d45>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
 + buf([scratch]) n o  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/panel.lua#2ff8fc0b8e5e>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>

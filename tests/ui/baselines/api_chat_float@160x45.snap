@@ -176,8 +176,8 @@ B2 ns=obelus_panel (16)
 + buf([scratch]) n W  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#95e2635ee9ab>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 ## registry changes since setup: autocmds (22)

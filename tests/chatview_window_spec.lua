@@ -2274,6 +2274,54 @@ for _, case in ipairs(LATE) do
   end
 end
 
+-- The look key of the view's own takes the count and register typed before
+-- it, as a command does: none of them goes on to the next command. Each case:
+-- the keys after `gg0`, and what the line, the line count or the registers
+-- are then. (The history takes no edits: there yy shows what dd would.)
+local OWN_COUNT = {
+  { "a count, then j", keys = "3glj", read = "return vim.fn.line('.')", want = 2 },
+  { "a count, then k", keys = "G3glk", read = "return vim.fn.line('$') - vim.fn.line('.')", want = 1 },
+  {
+    "a count, then dd (the box) or yy (the history)",
+    keys = { input = "3gldd", history = "3glyy" },
+    read = { input = "return vim.fn.line('$')", history = "return #vim.fn.getreg('\"', 1, true)" },
+    want = { input = 5, history = 1 },
+  },
+  {
+    "a register, then yy",
+    keys = '"aglyy',
+    read = "return { vim.fn.getreg('a'), #vim.fn.getreg('\"', 1, true) }",
+    want = { "", 1 },
+  },
+  {
+    "a register and a count, then yy",
+    keys = '"a3glyy',
+    read = "return { vim.fn.getreg('a'), #vim.fn.getreg('\"', 1, true) }",
+    want = { "", 1 },
+  },
+}
+for _, case in ipairs(OWN_COUNT) do
+  for _, where in ipairs({ "history", "input" }) do
+    T.it(
+      ("look key of the view: %s, in the %s: the look switches once, nothing goes on"):format(case[1], where),
+      function()
+        with_child(8, { long = true }, function(c)
+          c.lua("h.set_draft('one\\ntwo\\nthree\\nfour\\nfive\\nsix') vim.fn.setreg('a', '') vim.fn.setreg('\"', '')")
+          c.focus(where)
+          c.keys("gg0")
+          local pick = function(x)
+            return type(x) == "table" and x[where] or x
+          end
+          c.keys(pick(case.keys))
+          T.eq(c.lua("return h.look()"), "plain", "the look did not switch once")
+          T.eq(c.lua(pick(case.read)), pick(case.want), "the count or register went on")
+          T.eq(c.lua("return vim.api.nvim_get_mode().mode"), "n")
+        end)
+      end
+    )
+  end
+end
+
 T.it(
   "box_rows: typed lines grow the one-row box until the history would drop under 10 rows; then it scrolls",
   function()

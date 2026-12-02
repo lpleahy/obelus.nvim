@@ -776,10 +776,8 @@ local function look_map(v, buf)
   end
   local fn = function()
     if look_key(v, buf) then
-      vim.schedule(function()
-        toggle_look(v)
-      end)
-      return "<Ignore>"
+      -- a command, as a callback map is: it takes the count and register typed before it
+      return ("<Cmd>lua require('obelus.chatview')._look_key(%d)<CR>"):format(buf)
     end
     return "<Ignore>" .. lhs -- mapped again: a right side that starts with its own key would not be
   end
@@ -794,6 +792,16 @@ local function look_map(v, buf)
       end
     end,
   })
+end
+
+---The look key's own command (look_map), in the view that owns `buf`.
+---@param buf integer
+function M._look_key(buf)
+  for _, v in ipairs(views) do
+    if v.look_maps and v.look_maps[buf] then
+      return toggle_look(v)
+    end
+  end
 end
 
 local function map_keys(v, buf, box)
