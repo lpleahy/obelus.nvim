@@ -1,0 +1,475 @@
+# obelus ui snapshot: api_chat_links_plain @ 160x45
+## screen
+|-- sample.lua: a small module the fixtures annotate                            │ study chat                                                                     |
+|local M = {}                                                                   │  study mode · cautious                                                         |
+|                                                                               │  ────────────────────────────────────────────────────────────────────────────  |
+|local function clamp(x, lo, hi)                                                │▎ you                                                                           |
+|  if x < lo then                                                               │▎ where do I start?                                                             |
+|    return lo                                                                  │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  |
+|  end                                                                          │▎ tutor                                                                         |
+|  return math.min(x, hi)                                                       │▎ Read Search on the answer, not the array before the quiz.                     |
+|end                                                                            │▎                                                                               |
+|                                                                               │▎ 1. read: Binary search, the long introduction to invariants today             |
+|function M.scale(values, factor)                                               │▎ • first and second for later                                                  |
+|  local out = {}                                                               │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  |
+|  for i, v in ipairs(values) do                                                │▎ reply ───────────────────────────────────────────────────────────────────────╮|
+|    out[i] = clamp(v * factor, 0, 100)                                         │▎                                                                              │|
+|  end                                                                          │▎                                                                              │|
+|  return out                                                                   │▎                                                                              │|
+|end                                                                            │▎──────────────────────────────────────────────────────────────────────────────╯|
+|                                                                               │                                                                                |
+|function M.sum(values)                                                         │                                                                                |
+|  local total = 0                                                              │                                                                                |
+|  for _, v in ipairs(values) do                                                │                                                                                |
+|    total = total + v                                                          │                                                                                |
+|  end                                                                          │                                                                                |
+|  return total                                                                 │                                                                                |
+|end                                                                            │                                                                                |
+|                                                                               │                                                                                |
+|return M                                                                       │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|sample.lua                                                   1,1            All [Scratch] [-]                                                 8,1            All|
+|                                                                                                                                              0,0-1         All |
+## attrs
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabgghhhaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabggiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkklllllaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkkmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkkooommmmmmppppppppppppppppppppppppppppppppppppppppppppppppppmmmmmmaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkkmmqqqqqmmmmmrrrrrrmmmmmmmmmmaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabstttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabsvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabswwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabswwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabsuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|
+|yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy|
+|zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz|
+## legend
+a default
+b fg=#e0e2ea bg=#14161b  [WinSeparator]
+c fg=#9b9ea4 bg=#07080d  [WinBarNC]
+d fg=#4f5258  [LineNr]
+e fg=#9b9ea4  [ObelusChrome]
+f fg=#6ec0c0  [ObelusThreadRuleN]
+g fg=#8cf8f7  [LineNr+ObelusThreadBar]
+h fg=#8cf8f7 bold  [ObelusThreadHeader]
+i fg=#e0e2ea  [ObelusThreadText]
+j fg=#8bbe97  [ObelusReplyRuleN]
+k fg=#b3f6c0  [LineNr+ObelusReplyBar]
+l fg=#b3f6c0 bold  [ObelusReplyHeader]
+m fg=#e0e2ea  [ObelusReplyText]
+n fg=#e0e2ea underline url=https://example.invalid/blog/search-on-the-answer-not-the-array  [ObelusReplyLink]
+o fg=#9b9ea4  [ObelusReplyMeta]
+p fg=#e0e2ea underline url=https://example.invalid/reading  [ObelusReplyLink]
+q fg=#e0e2ea underline url=https://example.invalid/a  [ObelusReplyLink]
+r fg=#e0e2ea underline url=https://example.invalid/b  [ObelusReplyLink]
+s fg=#e0e2ea  [FloatBorder]
+t fg=#e0e2ea bold  [ObelusInputHeader]
+u fg=#e0e2ea bold  [FloatBorder]
+v fg=#e0e2ea  [NormalFloat]
+w fg=#e0e2ea  [NormalFloat+EndOfBuffer]
+x fg=#4f5258  [EndOfBuffer]
+y fg=#c4c6cd bg=#2c2e33  [StatusLineNC]
+z default  [MsgArea]
+## cursor
+win=W3 mode=n pos=[1,0] screen=2,2
+## windows
+W1 split buf=B1(sample.lua) screenpos=1,1 size=79x43 topline=1 textoff=0
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="",foldcolumn="0",linebreak=false,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="auto",smoothscroll=false,spell=false,statuscolumn="",winblend=0,winhighlight="",wrap=true}
+W2 split buf=B2([scratch]) screenpos=1,81 size=80x43 topline=1 textoff=2
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="eob: ,lastline: ",foldcolumn="0",linebreak=true,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="no",smoothscroll=false,spell=false,statuscolumn="%!v:lua.require'obelus.panel'.statuscol(2)",winblend=0,winhighlight="",wrap=true}
+W3 float buf=B3([scratch]) screenpos=13,81 size=78x3 topline=1 textoff=0
+  cfg {anchor="NW",border=[["▎","ObelusInputBar"],["─","ObelusInputBorder"],["╮","ObelusInputBorder"],["│","ObelusInputBorder"],["╯","ObelusInputBorder"],["─","ObelusInputBorder"],["▎","ObelusInputBar"],["▎","ObelusInputBar"]],col=0,focusable=true,hide=false,mouse=true,relative="win",row=11,style="minimal",title=[[" reply ","ObelusInputHeader"]],title_pos="left",win="W2",zindex=60}
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="eob: ",foldcolumn="0",linebreak=true,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="no",smoothscroll=false,spell=false,statuscolumn="",winblend=0,winhighlight="Normal:ObelusInput,NormalFloat:ObelusInput,FloatBorder:ObelusInputBorder,FloatTitle:ObelusInputHeader,EndOfBuffer:ObelusInput",wrap=true}
+## buffers
+B1 sample.lua lines=27 {bufhidden="",buftype="",filetype="",modifiable=true}
+B2 [scratch] lines=13 {bufhidden="wipe",buftype="nofile",filetype="markdown",modifiable=false}
+B3 [scratch] lines=1 {bufhidden="wipe",buftype="nofile",filetype="obelus_reply",modifiable=true}
+## extmarks
+B2 ns=obelus_chat_link_urls (4)
+  4:5 {end_col=40,end_right_gravity=false,end_row=4,right_gravity=true,url="https://example.invalid/blog/search-on-the-answer-not-the-array"}
+  6:9 {end_col=59,end_right_gravity=false,end_row=6,right_gravity=true,url="https://example.invalid/reading"}
+  7:4 {end_col=9,end_right_gravity=false,end_row=7,right_gravity=true,url="https://example.invalid/a"}
+  7:14 {end_col=20,end_right_gravity=false,end_row=7,right_gravity=true,url="https://example.invalid/b"}
+B2 ns=obelus_panel (27)
+  0:0 {end_col=22,end_right_gravity=false,end_row=0,hl_eol=false,hl_group="ObelusChrome",priority=4096,right_gravity=true}
+  1:0 {priority=4096,right_gravity=true,virt_lines=[[["────────────────────────────────────────────────────────────────────────────","ObelusThreadRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+  1:0 {end_col=3,end_right_gravity=false,end_row=1,hl_eol=false,hl_group="ObelusThreadHeader",priority=4096,right_gravity=true}
+  1:0 {line_hl_group="ObelusThreadBg",priority=4096,right_gravity=true}
+  2:0 {line_hl_group="ObelusThreadBg",priority=4096,right_gravity=true}
+  2:0 {end_col=17,end_right_gravity=false,end_row=2,hl_eol=false,hl_group="ObelusThreadText",priority=4096,right_gravity=true}
+  3:0 {priority=4096,right_gravity=true,virt_lines=[[["┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄","ObelusReplyRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+  3:0 {end_col=5,end_right_gravity=false,end_row=3,hl_eol=false,hl_group="ObelusReplyHeader",priority=4096,right_gravity=true}
+  3:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  4:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  4:0 {end_col=5,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  4:5 {end_col=40,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyLink",priority=4096,right_gravity=true}
+  4:40 {end_col=57,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  5:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  5:0 {end_col=0,end_right_gravity=false,end_row=5,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  6:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  6:0 {end_col=3,end_right_gravity=false,end_row=6,hl_eol=false,hl_group="ObelusReplyMeta",priority=4096,right_gravity=true}
+  6:3 {end_col=9,end_right_gravity=false,end_row=6,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  6:9 {end_col=59,end_right_gravity=false,end_row=6,hl_eol=false,hl_group="ObelusReplyLink",priority=4096,right_gravity=true}
+  6:59 {end_col=65,end_right_gravity=false,end_row=6,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  7:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  7:0 {end_col=4,end_right_gravity=false,end_row=7,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  7:4 {end_col=9,end_right_gravity=false,end_row=7,hl_eol=false,hl_group="ObelusReplyLink",priority=4096,right_gravity=true}
+  7:9 {end_col=14,end_right_gravity=false,end_row=7,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  7:14 {end_col=20,end_right_gravity=false,end_row=7,hl_eol=false,hl_group="ObelusReplyLink",priority=4096,right_gravity=true}
+  7:20 {end_col=30,end_right_gravity=false,end_row=7,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  8:0 {priority=4096,right_gravity=true,virt_lines=[[["┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄","ObelusThreadRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+## notifications
+[2] obelus: plain look on
+## registry changes since setup: user commands (0)
+## registry changes since setup: keymaps (26)
++ buf([scratch]) i <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
++ buf([scratch]) i <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#967c59c1b6b6>
++ buf([scratch]) i <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#efff35e10339>
++ buf([scratch]) i <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) i <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) i <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) i <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
++ buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#1ad66d3696f2>
++ buf([scratch]) n <Esc>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#67555bb3ad71>
++ buf([scratch]) n <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#967c59c1b6b6>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#ec8aeafd9fad>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#efff35e10339>
++ buf([scratch]) n <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) n <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c9a09d947083>
++ buf([scratch]) n <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c9a09d947083>
++ buf([scratch]) n W  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#95e2635ee9ab>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4342e3a261c0>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4342e3a261c0>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#80801612eaf6>
++ buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
++ buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
+## registry changes since setup: autocmds (23)
++ nvim.treesitter.query_cache_reset OptionSet pattern="runtimepath" buffer=-  once=false desc=nil run=<lua <VIMRUNTIME>/lua/vim/treesitter/query.lua#e41c300af5c0>
++ obelus_api BufWinEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ae060f3c34c0>
++ obelus_api BufWipeout pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ddd5dcf5adec>
++ obelus_chatview CmdlineLeave pattern=":" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#75f40743d5de>
++ obelus_chatview SafeState pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#be636da067ef>
++ obelus_chatview TabEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ed0763167702>
++ obelus_chatview TabLeave pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ed0763167702>
++ obelus_chatview TabNew pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
++ obelus_chatview TabNewEntered pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
++ obelus_chatview WinResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#aedc5608ef41>
++ obelus_chatview_1 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#605c68ffccde>
++ obelus_chatview_1 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#605c68ffccde>
++ obelus_chatview_1 BufWipeout pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5f83e74e9c81>
++ obelus_chatview_1 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#605c68ffccde>
++ obelus_chatview_1 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#605c68ffccde>
++ obelus_chatview_1 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#994833d92074>
++ obelus_chatview_1 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#994833d92074>
++ obelus_chatview_1 TextYankPost pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#21c1b0043f15>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#e90aa808c514>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] split>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#2e223598be89>
++ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#247dc2fb111e>
++ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a61de0482bde>
++ obelus_chatview_1 WinScrolled pattern="<win [scratch] split>" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#135fa67b7fd8>
+## registry changes since setup: highlight groups (76)
+~ ObelusInput
+    was: {bg="#3b3d43",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ ObelusInputBar
+    was: {bg="#3b3d43",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ ObelusInputBorder
+    was: {bg="#3b3d43",bold=true,cterm={bold=true},fg="#e0e2ea"}
+    now: {bold=true,cterm={bold=true},fg="#e0e2ea"}
+~ ObelusInputHeader
+    was: {bg="#3b3d43",bold=true,cterm={bold=true},fg="#e0e2ea"}
+    now: {bold=true,cterm={bold=true},fg="#e0e2ea"}
+~ ObelusReplyBar
+    was: {bg="#212828",fg="#b3f6c0"}
+    now: {fg="#b3f6c0"}
+~ ObelusReplyBg
+    was: {bg="#212828"}
+    now: {}
+~ ObelusReplyBold
+    was: {bg="#212828",bold=true,cterm={bold=true},fg="#e0e2ea"}
+    now: {bold=true,cterm={bold=true},fg="#e0e2ea"}
+~ ObelusReplyCode
+    was: {bg="#293330",fg="#b3f6c0"}
+    now: {fg="#b3f6c0"}
+~ ObelusReplyCodeLabel
+    was: {bg="#293330",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ ObelusReplyHeader
+    was: {bg="#212828",bold=true,cterm={bold=true},fg="#b3f6c0"}
+    now: {bold=true,cterm={bold=true},fg="#b3f6c0"}
+~ ObelusReplyItalic
+    was: {bg="#212828",cterm={italic=true},fg="#e0e2ea",italic=true}
+    now: {cterm={italic=true},fg="#e0e2ea",italic=true}
+~ ObelusReplyMention
+    was: {bg="#212828",bold=true,cterm={bold=true},fg="#fce094"}
+    now: {bold=true,cterm={bold=true},fg="#fce094"}
+~ ObelusReplyMeta
+    was: {bg="#212828",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ ObelusReplyRule
+    was: {bg="#212828",fg="#b3f6c0"}
+    now: {fg="#b3f6c0"}
+~ ObelusReplyText
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ ObelusThreadBar
+    was: {bg="#1e282d",fg="#8cf8f7"}
+    now: {fg="#8cf8f7"}
+~ ObelusThreadBg
+    was: {bg="#1e282d"}
+    now: {}
+~ ObelusThreadBold
+    was: {bg="#1e282d",bold=true,cterm={bold=true},fg="#e0e2ea"}
+    now: {bold=true,cterm={bold=true},fg="#e0e2ea"}
+~ ObelusThreadCode
+    was: {bg="#243338",fg="#8cf8f7"}
+    now: {fg="#8cf8f7"}
+~ ObelusThreadCodeLabel
+    was: {bg="#243338",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ ObelusThreadHeader
+    was: {bg="#1e282d",bold=true,cterm={bold=true},fg="#8cf8f7"}
+    now: {bold=true,cterm={bold=true},fg="#8cf8f7"}
+~ ObelusThreadItalic
+    was: {bg="#1e282d",cterm={italic=true},fg="#e0e2ea",italic=true}
+    now: {cterm={italic=true},fg="#e0e2ea",italic=true}
+~ ObelusThreadMention
+    was: {bg="#1e282d",bold=true,cterm={bold=true},fg="#fce094"}
+    now: {bold=true,cterm={bold=true},fg="#fce094"}
+~ ObelusThreadMeta
+    was: {bg="#1e282d",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ ObelusThreadRule
+    was: {bg="#1e282d",fg="#8cf8f7"}
+    now: {fg="#8cf8f7"}
+~ ObelusThreadText
+    was: {bg="#1e282d",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_MarkviewCode
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewCodeFg
+    was: {fg="#212828"}
+    now: {}
+~ Obelus_MarkviewCodeInfo
+    was: {bg="#212828",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ Obelus_MarkviewCodeLabel
+    was: {bg="#212828",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ Obelus_MarkviewHeading1
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewHeading2
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewHeading3
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewHeading4
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewHeading5
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewHeading6
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon0
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon1
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon2
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon3
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon4
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon5
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewIcon6
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette0
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette0Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette1
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette1Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette2
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette2Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette3
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette3Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette4
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette4Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette5
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette5Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette6
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette6Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_MarkviewPalette7Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdBullet
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdCode
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdCodeBorder
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdCodeBorderFg
+    was: {fg="#212828"}
+    now: {}
+~ Obelus_RenderMdCodeInfo
+    was: {bg="#212828",fg="#9b9ea4"}
+    now: {fg="#9b9ea4"}
+~ Obelus_RenderMdH1
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH1Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdH2
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH2Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdH3
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH3Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdH4
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH4Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdH5
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH5Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdH6
+    was: {bg="#212828",fg="#e0e2ea"}
+    now: {fg="#e0e2ea"}
+~ Obelus_RenderMdH6Bg
+    was: {bg="#212828"}
+    now: {}
+~ Obelus_RenderMdHeadBorderFg
+    was: {fg="#212828"}
+    now: {}
+## registry changes since setup: namespaces (3)
++ nvim.treesitter.highlighter  
++ obelus_chat_link_urls  
++ obelus_chatview_mouse  
+## highlights
+EndOfBuffer: fg=#e0e2ea -> NonText
+FloatBorder: fg=#e0e2ea bold -> NormalFloat
+FloatTitle: fg=#e0e2ea bold -> Title
+Normal: fg=#e0e2ea
+NormalFloat: fg=#e0e2ea
+ObelusChrome: fg=#9b9ea4
+ObelusInput: fg=#e0e2ea
+ObelusInputBorder: fg=#e0e2ea bold
+ObelusInputHeader: fg=#e0e2ea bold
+ObelusReplyBg: <cleared>
+ObelusReplyHeader: fg=#b3f6c0 bold
+ObelusReplyLink: fg=#e0e2ea underline
+ObelusReplyMeta: fg=#9b9ea4
+ObelusReplyRuleN: fg=#8bbe97
+ObelusReplyText: fg=#e0e2ea
+ObelusThreadBg: <cleared>
+ObelusThreadHeader: fg=#8cf8f7 bold
+ObelusThreadRuleN: fg=#6ec0c0
+ObelusThreadText: fg=#e0e2ea

@@ -211,6 +211,9 @@ local function footer(v)
   if look then
     segs[#segs + 1] = config.pretty_key(look) .. " look"
   end
+  if next(v.links or {}) then -- only while the conversation shows a link
+    segs[#segs + 1] = "gx link (Neovim's gx)"
+  end
   for _, k in ipairs(v.opts.keys or {}) do
     if type(k.desc) == "string" and k.desc ~= "" then
       segs[#segs + 1] = config.pretty_key(k[1]) .. " " .. k.desc
@@ -278,6 +281,7 @@ local PARTS = {
   height = "the reply box's height as you type",
   scroll = "following the bottom after a scroll",
   resize = "fitting the chat and its reply box after a resize",
+  links = "a link's address in what you copy from the conversation",
 }
 local off = {}
 local function switch_off(part, why)
@@ -802,6 +806,143 @@ function M._look_key(buf)
       return toggle_look(v)
     end
   end
+end
+
+local URL_NS = vim.api.nvim_create_namespace("obelus_chat_link_urls")
+
+-- The url marks of the titles: history row -> { { from, to, url } }, byte
+-- columns of lines[row]. Neovim's gx (vim.ui._get_urls) takes every url mark
+-- at the cursor, and a mark that ENDS at the cursor counts too. So where a
+-- title starts right where another ends ([Left](l)[Right](r)), the first
+-- one's mark ends at its last character's first byte instead: that
+-- character still has it, and the next title's first character has only its
+-- own. Pieces of one title side by side are one mark.
+local function url_marks(links, lines)
+  local out = {}
+  for row, list in pairs(links) do
+    local marks = {}
+    local sorted = vim.deepcopy(list)
+    table.sort(sorted, function(a, b)
+      return a[1] < b[1]
+    end)
+    for _, l in ipairs(sorted) do
+      local last = marks[#marks]
+      if last and last[3] == l[3].url and last[2] == l[1] and last[4] == l[3] then
+        last[2] = l[2]
+      else
+        marks[#marks + 1] = { l[1], l[2], l[3].url, l[3] }
+      end
+    end
+    local line = lines[row] or ""
+    for i, m in ipairs(marks) do
+      local nxt = marks[i + 1]
+      if nxt and nxt[1] == m[2] and m[2] > m[1] then
+        m[2] = m[2] - 1 + vim.str_utf_start(line, m[2])
+      end
+      m[4] = nil
+    end
+    out[row] = marks
+  end
+  return out
+end
+
+-- A yank in the history gives a link back as Markdown, "[title](address)",
+-- where it shows only its title. A title wrapped over rows stays one link. A
+-- block-wise yank is left as it is.
+
+-- The text of the last yank in buf, from its marks, as a register keeps it.
+local function yanked_text(buf, linewise)
+  local first, last = vim.api.nvim_buf_get_mark(buf, "["), vim.api.nvim_buf_get_mark(buf, "]")
+  if linewise then
+    return vim.api.nvim_buf_get_lines(buf, first[1] - 1, last[1], false)
+  end
+  local line = vim.api.nvim_buf_get_lines(buf, last[1] - 1, last[1], false)[1] or ""
+  if last[2] >= #line then -- the end of the row is in it
+    local text = vim.api.nvim_buf_get_text(buf, first[1] - 1, first[2], last[1] - 1, #line, {})
+    text[#text + 1] = ""
+    return text
+  end
+  local stop = last[2] + 1 + vim.str_utf_end(line, last[2] + 1)
+  return vim.api.nvim_buf_get_text(buf, first[1] - 1, first[2], last[1] - 1, stop, {})
+end
+
+-- An append ("Ayy) leaves the old text and this yank in the register; ev
+-- has both, and the type of the whole. Returns the old part (one string),
+-- this yank's lines and whether it was line-wise, or nil when the register
+-- does not end with the yanked text.
+local function split_append(v, ev)
+  local all = table.concat(ev.regcontents, "\n")
+  local eol = ev.regcontents[#ev.regcontents] == ""
+  for _, linewise in ipairs(ev.regtype == "V" and { true, false } or { false }) do
+    local yank = yanked_text(v.buf, linewise)
+    -- a character-wise yank through the end of its row (v$ with 'selection'
+    -- inclusive) holds the row's line break, though '] is on its last character
+    if not linewise and eol and yank[#yank] ~= "" then
+      yank[#yank + 1] = ""
+    end
+    local mine = table.concat(yank, "\n")
+    if #all >= #mine and all:sub(#all - #mine + 1) == mine then
+      return all:sub(1, #all - #mine), yank, linewise
+    end
+  end
+end
+
+local function copy_links(v)
+  local ev = vim.v.event
+  if ev.operator ~= "y" or not ev.regtype or ev.regtype:sub(1, 1) == "\22" or not next(v.links or {}) then
+    return
+  end
+  local first = vim.api.nvim_buf_get_mark(v.buf, "[")
+  local reg, old, lines = ev.regname == "" and '"' or ev.regname, nil, nil
+  local linewise = ev.regtype == "V"
+  if reg:match("^%u$") then -- an append: rewrite only this yank, the tail
+    old, lines, linewise = split_append(v, ev)
+    if not old then
+      return
+    end
+    reg = reg:lower()
+  else
+    lines = vim.deepcopy(ev.regcontents)
+  end
+  local frags = {} -- in order: { line k, from, to, link }
+  for k, text in ipairs(lines) do
+    local off = (k == 1 and not linewise) and first[2] or 0
+    for _, l in ipairs(v.links[first[1] + k - 1] or {}) do
+      local a, b = math.max(l[1] - off, 0), math.min(l[2] - off, #text)
+      if a < b then
+        frags[#frags + 1] = { k, a, b, l[3] }
+      end
+    end
+  end
+  if #frags == 0 then
+    return
+  end
+  -- per line k, the pieces of titles in it: the title's own text with "\",
+  -- "[" and "]" escaped again, "[" before its first piece and "](destination)"
+  -- after its last one; put in from the right
+  local edits = {} -- line k -> { { from, to, before, after } }
+  for i, f in ipairs(frags) do
+    edits[f[1]] = edits[f[1]] or {}
+    table.insert(edits[f[1]], {
+      f[2],
+      f[3],
+      (frags[i - 1] and frags[i - 1][4] == f[4]) and "" or "[",
+      (frags[i + 1] and frags[i + 1][4] == f[4]) and "" or ("](" .. (f[4].dest or f[4].url) .. ")"),
+    })
+  end
+  for k, list in pairs(edits) do
+    table.sort(list, function(x, y)
+      return x[1] > y[1]
+    end)
+    for _, e in ipairs(list) do
+      local title = lines[k]:sub(e[1] + 1, e[2]):gsub("[%[%]\\]", "\\%0")
+      lines[k] = lines[k]:sub(1, e[1]) .. e[3] .. title .. e[4] .. lines[k]:sub(e[2] + 1)
+    end
+  end
+  if old then
+    lines = vim.split(old .. table.concat(lines, "\n"), "\n", { plain = true })
+  end
+  vim.fn.setreg(reg, lines, ev.regtype)
 end
 
 local function map_keys(v, buf, box)
@@ -1335,6 +1476,7 @@ function paint(v)
     spinner = require("obelus.progress").frame(),
     standalone = true,
     wrap_meta = true, -- a long error or notice wraps, never cut at the width
+    link_titles = true, -- a link shows its title; its address is in a url mark
   })
   local agent = v.opts.agent_name or M.LOOK.agent_name
   for _, row in ipairs(agent and rows or {}) do
@@ -1344,8 +1486,10 @@ function paint(v)
       end
     end
   end
+  v.links = {} -- history row -> { { from, to, link } }: the titles' byte columns
   for _, e in ipairs(panel._rows_to_chat(rows, { external = false, renderer = M.LOOK.formatter })) do
     push(e.text, e.deco)
+    v.links[#lines] = e.links
   end
   local br = box_rows(v)
   for k = 1, br do
@@ -1358,6 +1502,15 @@ function paint(v)
   vim.api.nvim_buf_set_lines(v.buf, 0, -1, false, lines)
   vim.bo[v.buf].modifiable = false
   panel._decorate(decos, v.buf, v.win)
+  -- each title carries its address as a url mark: Neovim's own gx opens it
+  -- (|vim.ui.open()|), and a gx of the user's, global or in this buffer, is
+  -- theirs as in any buffer: the view maps no gx
+  vim.api.nvim_buf_clear_namespace(v.buf, URL_NS, 0, -1)
+  for row, marks in pairs(url_marks(v.links, lines)) do
+    for _, m in ipairs(marks) do
+      vim.api.nvim_buf_set_extmark(v.buf, URL_NS, row - 1, m[1], { end_col = m[2], url = m[3] })
+    end
+  end
   apply_look(v) -- also on a window or box that the view has taken since
   if v.follow then
     v.seating = true
@@ -1723,6 +1876,13 @@ function M.open(id, opts)
       callback = function()
         finish(v, "window", false)
       end,
+    })
+    vim.api.nvim_create_autocmd("TextYankPost", {
+      group = v.group,
+      buffer = buf,
+      callback = guard("links", function()
+        copy_links(v)
+      end),
     })
     -- entered by a typed key from the window beside the view (a wincmd
     -- direction, whatever key runs it): on to the box once that key's command
