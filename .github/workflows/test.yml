@@ -1,0 +1,116 @@
+# The checks for every push to main and every pull request.
+# Every download is pinned: a release tag or a full commit, checked against its sha256.
+# Jobs: test (`make test`: the specs and the UI snapshots), renderers (the specs with
+# markview and render-markdown on the runtimepath) and lint (`make lint`, StyLua).
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The Neovim release that tests/ui/baselines/NVIM_VERSION names.
+  NVIM_VERSION: v0.12.6
+  NVIM_SHA256: 474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87
+  MARKVIEW_REV: a6dbc5a4a4828b474c81fbcec11546cbd9000e3b
+  MARKVIEW_SHA256: fd36ee866380e8fc2d24dca0aca9faf56b1c84ab825601468ec77a1f748754ef
+  RENDER_MARKDOWN_REV: a67f826164c38c836fc6060f32b275c4c43317a7
+  RENDER_MARKDOWN_SHA256: cc8b80b842add2626e6becc185b77059ec31e26a05d41655a252d627e7ceb6c2
+  STYLUA_VERSION: v2.6.0
+  STYLUA_SHA256: a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install Neovim
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/nvim-linux-x86_64.tar.gz"
+          echo "$NVIM_SHA256  nvim.tar.gz" | sha256sum --check --strict
+          tar -xzf nvim.tar.gz
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Check what the tests need
+        run: |
+          nvim --version | head -n 1 | grep -Fx "NVIM $NVIM_VERSION"
+          grep -Fx "NVIM $NVIM_VERSION" tests/ui/baselines/NVIM_VERSION
+          perl -MPOSIX -MTime::HiRes -e 1
+          command -v ps
+          # tests/ui/run.sh runs Neovim with LC_ALL=en_US.UTF-8.
+          if ! locale -a | grep -qix 'en_US.utf8'; then sudo locale-gen en_US.UTF-8; fi
+      - name: make test
+        run: make test
+
+  renderers:
+    name: renderers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install Neovim
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/nvim-linux-x86_64.tar.gz"
+          echo "$NVIM_SHA256  nvim.tar.gz" | sha256sum --check --strict
+          tar -xzf nvim.tar.gz
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Install markview and render-markdown
+        run: |
+          mkdir -p "$RUNNER_TEMP/plugins/markview.nvim" "$RUNNER_TEMP/plugins/render-markdown.nvim"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o markview.tar.gz \
+            "https://github.com/OXY2DEV/markview.nvim/archive/$MARKVIEW_REV.tar.gz"
+          curl -fsSL --retry 3 -o render-markdown.tar.gz \
+            "https://github.com/MeanderingProgrammer/render-markdown.nvim/archive/$RENDER_MARKDOWN_REV.tar.gz"
+          printf '%s  %s\n' "$MARKVIEW_SHA256" markview.tar.gz "$RENDER_MARKDOWN_SHA256" render-markdown.tar.gz \
+            | sha256sum --check --strict
+          tar -xzf markview.tar.gz --strip-components=1 -C plugins/markview.nvim
+          tar -xzf render-markdown.tar.gz --strip-components=1 -C plugins/render-markdown.nvim
+      - name: Specs with markview and render-markdown (none skipped)
+        run: |
+          nvim --version | head -n 1 | grep -Fx "NVIM $NVIM_VERSION"
+          p="$RUNNER_TEMP/plugins"
+          OBELUS_TEST_RTP="$p/markview.nvim:$p/render-markdown.nvim" make specs 2>&1 | tee "$RUNNER_TEMP/specs.log"
+          grep -E '^obelus tests: [0-9]+ passed, 0 failed, 0 skipped$' "$RUNNER_TEMP/specs.log"
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install StyLua
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o stylua.zip \
+            "https://github.com/JohnnyMorganz/StyLua/releases/download/$STYLUA_VERSION/stylua-linux-x86_64.zip"
+          echo "$STYLUA_SHA256  stylua.zip" | sha256sum --check --strict
+          mkdir -p stylua && unzip -q stylua.zip -d stylua
+          echo "$RUNNER_TEMP/stylua" >> "$GITHUB_PATH"
+      - name: make lint
+        run: |
+          stylua --version | grep -Fx "stylua ${STYLUA_VERSION#v}"
+          make lint
