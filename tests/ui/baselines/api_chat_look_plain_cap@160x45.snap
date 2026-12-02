@@ -1,0 +1,220 @@
+# obelus ui snapshot: api_chat_look_plain_cap @ 160x45
+## screen
+|-- sample.lua: a small module the fixtures annotate                            │ study chat                                                                     |
+|local M = {}                                                                   │  study mode · cautious                                                         |
+|                                                                               │  ────────────────────────────────────────────────────────────────────────────  |
+|local function clamp(x, lo, hi)                                                │▎ you                                                                           |
+|  if x < lo then                                                               │▎ what counts as a base case here?                                              |
+|    return lo                                                                  │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  |
+|  end                                                                          │▎ tutor                                                                         |
+|  return math.min(x, hi)                                                       │▎ The input where the answer is known without recursing: `factorial(0) =        |
+|end                                                                            │▎ 1`.                                                                           |
+|                                                                               │  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  |
+|function M.scale(values, factor)                                               │▎ reply ───────────────────────────────────────────────────────────────────────╮|
+|  local out = {}                                                               │▎line 6 of an invented reply that is long enough to wrap in a narrow box       │|
+|  for i, v in ipairs(values) do                                                │▎line 7 of an invented reply that is long enough to wrap in a narrow box       │|
+|    out[i] = clamp(v * factor, 0, 100)                                         │▎line 8 of an invented reply that is long enough to wrap in a narrow box       │|
+|  end                                                                          │▎line 9 of an invented reply that is long enough to wrap in a narrow box       │|
+|  return out                                                                   │▎line 10 of an invented reply that is long enough to wrap in a narrow box      │|
+|end                                                                            │▎line 11 of an invented reply that is long enough to wrap in a narrow box      │|
+|                                                                               │▎line 12 of an invented reply that is long enough to wrap in a narrow box      │|
+|function M.sum(values)                                                         │▎line 13 of an invented reply that is long enough to wrap in a narrow box      │|
+|  local total = 0                                                              │▎line 14 of an invented reply that is long enough to wrap in a narrow box      │|
+|  for _, v in ipairs(values) do                                                │▎line 15 of an invented reply that is long enough to wrap in a narrow box      │|
+|    total = total + v                                                          │▎──────────────────────────────────────────────────────────────────────────────╯|
+|  end                                                                          │                                                                                |
+|  return total                                                                 │                                                                                |
+|end                                                                            │                                                                                |
+|                                                                               │                                                                                |
+|return M                                                                       │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|~                                                                              │                                                                                |
+|sample.lua                                                   1,1            All [Scratch] [-]                                                 6,1            All|
+|                                                                                                                                              15,1          Bot |
+## attrs
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabgghhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabggjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabllmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaablloooooooooooooooooooooooooooooopppppooooooooooooooooooooooooooooooooooonnnnnnnn|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabllooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabddffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqrrrrrrrssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttts|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabqsssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuubuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu|
+|vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv|
+|wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww|
+## legend
+a default
+b fg=#e0e2ea bg=#14161b  [WinSeparator]
+c fg=#9b9ea4 bg=#07080d  [WinBarNC]
+d fg=#4f5258  [LineNr]
+e fg=#9b9ea4  [ObelusChrome]
+f fg=#6ec0c0  [ObelusThreadRuleN]
+g fg=#8cf8f7  [LineNr+ObelusThreadBar]
+h fg=#8cf8f7 bold  [ObelusThreadHeader+ObelusThreadBg]
+i default  [ObelusThreadBg]
+j fg=#e0e2ea  [ObelusThreadText+ObelusThreadBg]
+k fg=#8bbe97  [ObelusReplyRuleN]
+l fg=#b3f6c0  [LineNr+ObelusReplyBar]
+m fg=#b3f6c0 bold  [ObelusReplyHeader+ObelusReplyBg]
+n default  [ObelusReplyBg]
+o fg=#e0e2ea  [ObelusReplyText+ObelusReplyBg]
+p fg=#e0e2ea bold  [ObelusReplyBold+ObelusReplyBg]
+q fg=#e0e2ea  [FloatBorder]
+r fg=#e0e2ea bold  [ObelusInputHeader]
+s fg=#e0e2ea bold  [FloatBorder]
+t fg=#e0e2ea  [NormalFloat]
+u fg=#4f5258  [EndOfBuffer]
+v fg=#c4c6cd bg=#2c2e33  [StatusLineNC]
+w default  [MsgArea]
+## cursor
+win=W3 mode=n pos=[15,0] screen=11,2
+## windows
+W1 split buf=B1(sample.lua) screenpos=1,1 size=79x43 topline=1 textoff=0
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="",foldcolumn="0",linebreak=false,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="auto",smoothscroll=false,spell=false,statuscolumn="",winblend=0,winhighlight="",wrap=true}
+W2 split buf=B2([scratch]) screenpos=1,81 size=80x43 topline=1 textoff=2
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="eob: ,lastline: ",foldcolumn="0",linebreak=true,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="no",smoothscroll=false,spell=false,statuscolumn="%!v:lua.require'obelus.panel'.statuscol(2)",winblend=0,winhighlight="",wrap=true}
+W3 float buf=B3([scratch]) screenpos=11,81 size=78x10 topline=6 textoff=0
+  cfg {anchor="NW",border=[["▎","ObelusInputBar"],["─","ObelusInputBorder"],["╮","ObelusInputBorder"],["│","ObelusInputBorder"],["╯","ObelusInputBorder"],["─","ObelusInputBorder"],["▎","ObelusInputBar"],["▎","ObelusInputBar"]],col=0,focusable=true,hide=false,mouse=true,relative="win",row=9,style="minimal",title=[[" reply ","ObelusInputHeader"]],title_pos="left",win="W2",zindex=60}
+  wo {concealcursor="",conceallevel=0,cursorline=false,fillchars="eob: ",foldcolumn="0",linebreak=true,list=false,number=false,numberwidth=4,relativenumber=false,scrolloff=0,sidescrolloff=0,signcolumn="no",smoothscroll=false,spell=false,statuscolumn="",winblend=0,winhighlight="Normal:ObelusInput,NormalFloat:ObelusInput,FloatBorder:ObelusInputBorder,FloatTitle:ObelusInputHeader,EndOfBuffer:ObelusInput",wrap=true}
+## buffers
+B1 sample.lua lines=27 {bufhidden="",buftype="",filetype="",modifiable=true}
+B2 [scratch] lines=18 {bufhidden="wipe",buftype="nofile",filetype="markdown",modifiable=false}
+B3 [scratch] lines=15 {bufhidden="wipe",buftype="nofile",filetype="obelus_reply",modifiable=true}
+## extmarks
+B2 ns=obelus_panel (16)
+  0:0 {end_col=22,end_right_gravity=false,end_row=0,hl_eol=false,hl_group="ObelusChrome",priority=4096,right_gravity=true}
+  1:0 {priority=4096,right_gravity=true,virt_lines=[[["────────────────────────────────────────────────────────────────────────────","ObelusThreadRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+  1:0 {end_col=3,end_right_gravity=false,end_row=1,hl_eol=false,hl_group="ObelusThreadHeader",priority=4096,right_gravity=true}
+  1:0 {line_hl_group="ObelusThreadBg",priority=4096,right_gravity=true}
+  2:0 {line_hl_group="ObelusThreadBg",priority=4096,right_gravity=true}
+  2:0 {end_col=32,end_right_gravity=false,end_row=2,hl_eol=false,hl_group="ObelusThreadText",priority=4096,right_gravity=true}
+  3:0 {priority=4096,right_gravity=true,virt_lines=[[["┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄","ObelusReplyRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+  3:0 {end_col=5,end_right_gravity=false,end_row=3,hl_eol=false,hl_group="ObelusReplyHeader",priority=4096,right_gravity=true}
+  3:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  4:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  4:0 {end_col=30,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  4:30 {end_col=35,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyBold",priority=4096,right_gravity=true}
+  4:35 {end_col=70,end_right_gravity=false,end_row=4,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  5:0 {line_hl_group="ObelusReplyBg",priority=4096,right_gravity=true}
+  5:0 {end_col=3,end_right_gravity=false,end_row=5,hl_eol=false,hl_group="ObelusReplyText",priority=4096,right_gravity=true}
+  6:0 {priority=4096,right_gravity=true,virt_lines=[[["┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄","ObelusThreadRuleN"]]],virt_lines_above=true,virt_lines_leftcol=false,virt_lines_overflow="trunc"}
+## notifications
+## registry changes since setup: user commands (0)
+## registry changes since setup: keymaps (26)
++ buf([scratch]) i <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
++ buf([scratch]) i <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#e78ba51de5fa>
++ buf([scratch]) i <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2d8f22706ec7>
++ buf([scratch]) i <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) i <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) i <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) i <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <C-S>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#017261f37133>
++ buf([scratch]) n <CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#8c3a0e9e9ec8>
++ buf([scratch]) n <Esc>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#67555bb3ad71>
++ buf([scratch]) n <M-CR>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#e78ba51de5fa>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2d8f22706ec7>
++ buf([scratch]) n <M-b>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#6eaeed178a4b>
++ buf([scratch]) n <M-d>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) n <M-u>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c7f56eb28c63>
++ buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <S-Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c9a09d947083>
++ buf([scratch]) n <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#4588e297de5d>
++ buf([scratch]) n <Tab>  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#c9a09d947083>
++ buf([scratch]) n W  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#95e2635ee9ab>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
++ buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#bb75d3370f20>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#bb75d3370f20>
++ buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
++ buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
+## registry changes since setup: autocmds (18)
++ nvim.treesitter.query_cache_reset OptionSet pattern="runtimepath" buffer=-  once=false desc=nil run=<lua <VIMRUNTIME>/lua/vim/treesitter/query.lua#e41c300af5c0>
++ obelus_api BufWinEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ae060f3c34c0>
++ obelus_api BufWipeout pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ddd5dcf5adec>
++ obelus_chatview CmdlineLeave pattern=":" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#fae97dac7bbd>
++ obelus_chatview SafeState pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#be636da067ef>
++ obelus_chatview TabEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ac59ee80708d>
++ obelus_chatview TabLeave pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ac59ee80708d>
++ obelus_chatview TabNew pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
++ obelus_chatview TabNewEntered pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
++ obelus_chatview WinResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#240ccdd1e6d6>
++ obelus_chatview_1 BufWipeout pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5f83e74e9c81>
++ obelus_chatview_1 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
++ obelus_chatview_1 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#640d406aaf6b>
++ obelus_chatview_1 WinClosed pattern="<win [scratch] split>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#edd8213a3abf>
++ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#247dc2fb111e>
++ obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a61de0482bde>
++ obelus_chatview_1 WinScrolled pattern="<win [scratch] split>" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#135fa67b7fd8>
+## registry changes since setup: highlight groups (0)
+## registry changes since setup: namespaces (2)
++ nvim.treesitter.highlighter  
++ obelus_chatview_mouse  
+## highlights
+EndOfBuffer: fg=#e0e2ea bg=#3b3d43 -> NonText
+FloatBorder: fg=#e0e2ea bg=#3b3d43 bold -> NormalFloat
+FloatTitle: fg=#e0e2ea bg=#3b3d43 bold -> Title
+Normal: fg=#e0e2ea bg=#3b3d43
+NormalFloat: fg=#e0e2ea bg=#3b3d43
+ObelusChrome: fg=#9b9ea4
+ObelusInput: fg=#e0e2ea bg=#3b3d43
+ObelusInputBorder: fg=#e0e2ea bg=#3b3d43 bold
+ObelusInputHeader: fg=#e0e2ea bg=#3b3d43 bold
+ObelusReplyBg: bg=#212828
+ObelusReplyBold: fg=#e0e2ea bg=#212828 bold
+ObelusReplyHeader: fg=#b3f6c0 bg=#212828 bold
+ObelusReplyRuleN: fg=#8bbe97
+ObelusReplyText: fg=#e0e2ea bg=#212828
+ObelusThreadBg: bg=#1e282d
+ObelusThreadHeader: fg=#8cf8f7 bg=#1e282d bold
+ObelusThreadRuleN: fg=#6ec0c0
+ObelusThreadText: fg=#e0e2ea bg=#1e282d

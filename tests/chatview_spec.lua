@@ -284,13 +284,15 @@ T.it("caller keys and keys.chat are mapped on both buffers and go with them", fu
       backend = "talk",
       id = "s1",
       win = vsplit(),
-      keys = { {
-        ",a",
-        function()
-          hit = hit + 1
-        end,
-        desc = "accept",
-      } },
+      keys = {
+        {
+          ",a",
+          function()
+            hit = hit + 1
+          end,
+          desc = "accept",
+        },
+      },
     })
     local bufs = h.bufs()
     for _, b in ipairs({ bufs.history, bufs.input }) do
@@ -381,7 +383,10 @@ T.it("a long error row wraps in the view, never cut at the window's width", func
     local joined = table.concat(vim.tbl_map(vim.trim, lines), " ")
     T.contains(joined, "error: " .. msg)
     for _, l in ipairs(lines) do -- only the one word wider than the window is left to the window's wrap
-      T.ok(l:find("https://", 1, true) or vim.fn.strdisplaywidth(l) <= 40, "a history row is wider than the window: " .. l)
+      T.ok(
+        l:find("https://", 1, true) or vim.fn.strdisplaywidth(l) <= 40,
+        "a history row is wider than the window: " .. l
+      )
     end
   end)
 end)
@@ -522,7 +527,7 @@ T.it("Q2g: a draft saved mid-reply, emptied and closed, is gone after the reply 
   end)
 end)
 
-T.it("Q2g2: mid-reply, set_draft(\"\") and <C-s> on an empty box drop the draft", function()
+T.it('Q2g2: mid-reply, set_draft("") and <C-s> on an empty box drop the draft', function()
   with_chat(nil, function(ctx)
     local store = require("obelus.store")
     local h = api.open_chat({ backend = "talk", id = "s1", win = vsplit() })
@@ -530,7 +535,7 @@ T.it("Q2g2: mid-reply, set_draft(\"\") and <C-s> on an empty box drop the draft"
     h.set_draft("mid-flight via set_draft")
     T.eq(store.pending_you_text(store.get("api:talk:chat:s1")), "mid-flight via set_draft")
     h.set_draft("")
-    T.is_nil(store.pending_you_text(store.get("api:talk:chat:s1")), "set_draft(\"\") kept it")
+    T.is_nil(store.pending_you_text(store.get("api:talk:chat:s1")), 'set_draft("") kept it')
     h.set_draft("mid-flight again")
     vim.api.nvim_buf_set_lines(h.bufs().input, 0, -1, false, { "" })
     vim.api.nvim_set_current_win(vim.fn.bufwinid(h.bufs().input))
@@ -851,3 +856,222 @@ T.it("(D) pin from the box and the history: to the bottom, kept there through th
     emit({ type = "done" })
   end)
 end)
+
+-- the look (opts.look) and the reply box's rows (opts.box_rows) ---------------
+
+-- the fill groups of a chat view, and the ones that keep their colour
+local FILLS = { "ObelusThreadText", "ObelusReplyText", "ObelusReplyBg", "ObelusReplyCode", "ObelusInput" }
+local KEEPS = { "ObelusThreadBar", "ObelusReplyBar", "ObelusReplyRule", "ObelusInputBorder" }
+
+-- `ns`'s colour of `name`, which the view's namespaces all define (an empty
+-- group in a namespace draws as one with no colour)
+local function drawn(ns, name)
+  return vim.api.nvim_get_hl(ns, { name = name, link = false })
+end
+
+T.it("look and box_rows: the capabilities are set, and a bad value gives a reason", function()
+  with_chat(nil, function()
+    T.eq({ api.capabilities.chat_look, api.capabilities.chat_box_rows }, { true, true })
+    local win = vsplit()
+    for _, case in ipairs({
+      { { look = "glass" }, 'look must be "bubbles" or "plain"' },
+      { { look = true }, 'look must be "bubbles" or "plain"' },
+      { { box_rows = 3 }, "box_rows must be a table" },
+      { { box_rows = { min = 0 } }, "box_rows.min must be a whole number from 1 to 1000" },
+      { { box_rows = { max = 2.5 } }, "box_rows.max must be a whole number from 1 to 1000" },
+      { { box_rows = { history = -1 } }, "box_rows.history must be a whole number from 0 to 1000" },
+      { { box_rows = { history = "10" } }, "box_rows.history must be a whole number" },
+      { { box_rows = { min = 4, max = 2 } }, "box_rows.max (2) is under box_rows.min (4)" },
+      { { box_rows = { max = 2 } }, "box_rows.max (2) is under box_rows.min (3)" },
+    }) do
+      local h, why = api.open_chat(vim.tbl_extend("force", { backend = "talk", id = "s1", win = win }, case[1]))
+      T.is_nil(h, vim.inspect(case[1]))
+      T.contains(why, case[2])
+    end
+    T.ok(api.open_chat({ backend = "talk", id = "s1", win = win, look = "plain", box_rows = { min = 1 } }))
+  end)
+end)
+
+-- fn(ctx, plain, bubbles): a plain view of chat s1 and a bubbles view of chat s2,
+-- side by side, over a theme with a Normal bg
+local function two_looks(fn)
+  with_chat(nil, function(ctx)
+    vim.api.nvim_set_hl(0, "Normal", { fg = 0xcdd6f4, bg = 0x1e1e2e })
+    require("obelus.thread").setup_highlights()
+    ctx.B.chats.s2 = vim.tbl_extend("force", vim.deepcopy(ctx.B.chats.s1), { id = "s2" })
+    local ok, err = pcall(function()
+      local before = {}
+      for _, g in ipairs(vim.list_extend(vim.list_slice(FILLS), KEEPS)) do
+        before[g] = vim.api.nvim_get_hl(0, { name = g })
+      end
+      local plain = api.open_chat({ backend = "talk", id = "s1", win = vsplit(), look = "plain", focus = false })
+      local bubbles = api.open_chat({ backend = "talk", id = "s2", win = vsplit(), focus = false })
+      T.ok(plain and bubbles, "both views open")
+      fn(ctx, plain, bubbles, before)
+    end)
+    vim.api.nvim_set_hl(0, "Normal", {})
+    if not ok then
+      error(err, 0)
+    end
+  end)
+end
+
+-- what a view's windows draw `name` with: { history, box } (a window
+-- namespace of the plain look, else the global groups)
+local function view_hl(h, name)
+  local thread = require("obelus.thread")
+  local function of(w)
+    local ns = vim.api.nvim_get_hl_ns({ winid = w })
+    return drawn((ns == thread.PLAIN_NS or ns == thread.PLAIN_BOX_NS) and ns or 0, name)
+  end
+  return { of(h.win()), of(box_win(h)) }
+end
+
+T.it(
+  "look: a plain view draws with no fill and keeps the bars' colours; Obelus's groups and a bubbles view keep theirs",
+  function()
+    two_looks(function(_, plain, bubbles, before)
+      for _, g in ipairs(FILLS) do
+        local p, b = view_hl(plain, g), view_hl(bubbles, g)
+        T.is_nil(p[1].bg, g .. ": the plain history has a fill")
+        T.is_nil(p[2].bg, g .. ": the plain box has a fill")
+        T.ok(b[1].bg ~= nil and b[2].bg ~= nil, g .. ": the bubbles view lost its fill")
+        T.eq(p[1].fg, b[1].fg, g .. ": the text colour differs")
+      end
+      for _, g in ipairs(KEEPS) do
+        T.ok(view_hl(plain, g)[1].fg ~= nil, g .. ": no colour in the plain view")
+        T.eq(view_hl(plain, g)[1].fg, view_hl(bubbles, g)[1].fg, g .. ": the colour differs")
+      end
+      -- the box's own window groups: its text and border, with no fill
+      local box = box_win(plain)
+      local ns = vim.api.nvim_get_hl_ns({ winid = box })
+      T.is_nil(drawn(ns, "ObelusInput").bg)
+      T.eq(vim.api.nvim_get_hl(ns, { name = "FloatBorder" }).link, "ObelusInputBorder")
+      T.eq(drawn(ns, "ObelusInputBorder").fg, drawn(0, "ObelusInputBorder").fg, "the border keeps its colour")
+      T.is_nil(drawn(ns, "ObelusInputBorder").bg, "the border has a fill")
+      for g, hl in pairs(before) do
+        T.eq(vim.api.nvim_get_hl(0, { name = g }), hl, g .. " changed")
+      end
+      -- the colours follow the theme
+      vim.api.nvim_set_hl(0, "DiagnosticOk", { fg = 0x00ff00 })
+      vim.cmd("doautocmd ColorScheme")
+      T.eq(view_hl(plain, "ObelusReplyBar")[1].fg, 0x00ff00, "the plain look did not follow the theme")
+      T.is_nil(view_hl(plain, "ObelusReplyText")[1].bg)
+    end)
+  end
+)
+
+T.it(
+  "look: a view moved to another window takes its look along; a window it leaves gets its own 'winhighlight' back",
+  function()
+    two_looks(function(_, plain)
+      local old = vsplit()
+      vim.wo[old].winhighlight = "Normal:ErrorMsg" -- the caller's own, before the view
+      T.ok(api.open_chat({ backend = "talk", id = "s1", win = old, focus = false }), "moved into it")
+      T.eq(vim.api.nvim_get_hl_ns({ winid = old }), require("obelus.thread").PLAIN_NS)
+      local new = vsplit()
+      vim.wo[new].winhighlight = "Normal:ErrorMsg"
+      T.ok(api.open_chat({ backend = "talk", id = "s1", win = new, focus = false }), "reopen")
+      T.eq(plain.win(), new)
+      T.eq(vim.api.nvim_get_hl_ns({ winid = new }), require("obelus.thread").PLAIN_NS, "the look stays plain")
+      T.ok(
+        vim.api.nvim_get_hl_ns({ winid = old }) ~= require("obelus.thread").PLAIN_NS,
+        "the old window kept the plain look"
+      )
+      local ns = vim.api.nvim_get_hl_ns({ winid = old })
+      T.eq(vim.api.nvim_get_hl(ns, { name = "Normal" }).link, "ErrorMsg", "its winhighlight is not used")
+      -- an explicit look on a reopen wins over the view's own
+      T.ok(api.open_chat({ backend = "talk", id = "s1", win = new, look = "bubbles", focus = false }))
+      local function winhl_used(w)
+        return vim.api.nvim_get_hl(vim.api.nvim_get_hl_ns({ winid = w }), { name = "Normal" }).link == "ErrorMsg"
+      end
+      T.ok(winhl_used(new), "bubbles: the window's winhighlight is not used")
+      T.ok(view_hl(plain, "ObelusReplyText")[1].bg ~= nil)
+      -- a view replaced in its window leaves no plain look behind
+      T.ok(api.open_chat({ backend = "talk", id = "s1", win = new, look = "plain", focus = false }))
+      T.ok(api.open_chat({ backend = "talk", id = "s2", win = new, focus = false }), "another chat takes the window")
+      T.ok(winhl_used(new), "the plain look stayed on the replaced view's window")
+      -- a view whose window shows another buffer ends; the window keeps nothing of it
+      T.ok(api.open_chat({ backend = "talk", id = "s2", win = new, look = "plain", focus = false }))
+      T.eq(vim.api.nvim_get_hl_ns({ winid = new }), require("obelus.thread").PLAIN_NS)
+      vim.api.nvim_win_set_buf(new, vim.api.nvim_create_buf(true, false))
+      T.ok(winhl_used(new), "the plain look stayed after the view's buffer left the window")
+    end)
+  end
+)
+
+-- the box's rows after `lines` in it
+local function rows_with(h, lines)
+  local buf = h.bufs().input
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.api.nvim_exec_autocmds("TextChanged", { buffer = buf })
+  return vim.api.nvim_win_get_height(box_win(h))
+end
+
+local function n_lines(n)
+  local out = {}
+  for i = 1, n do
+    out[i] = "line " .. i
+  end
+  return out
+end
+
+T.it("box_rows: an empty box of one row grows with its text up to max; Obelus's default stays 3 to 10", function()
+  with_chat(nil, function(ctx)
+    ctx.B.chats.s2 = vim.tbl_extend("force", vim.deepcopy(ctx.B.chats.s1), { id = "s2" })
+    vim.cmd("vsplit")
+    vim.cmd("resize 40")
+    local h = api.open_chat({
+      backend = "talk",
+      id = "s1",
+      win = vim.api.nvim_get_current_win(),
+      box_rows = { min = 1, max = 10, history = 10 },
+    })
+    T.eq(rows_with(h, { "" }), 1, "empty")
+    T.eq(rows_with(h, n_lines(2)), 2)
+    T.eq(rows_with(h, n_lines(7)), 7)
+    T.eq(rows_with(h, n_lines(10)), 10)
+    T.eq(rows_with(h, n_lines(14)), 10, "the cap")
+    T.eq(rows_with(h, { "" }), 1, "emptied")
+    -- the history's blank rows under the box follow it: one box row and its border
+    local hb = h.bufs().history
+    local last = vim.api.nvim_buf_get_lines(hb, -4, -1, false)
+    T.eq(last, { "", "", "" })
+    vim.cmd("wincmd w")
+    local d = api.open_chat({ backend = "talk", id = "s2", win = vsplit() })
+    T.eq(rows_with(d, { "" }), 3, "the default view")
+    T.eq(rows_with(d, n_lines(12)), 10, "the default cap")
+  end)
+end)
+
+T.it(
+  "box_rows: the box stops growing at the history's minimum and scrolls inside; a taller window lets it grow",
+  function()
+    with_chat(nil, function()
+      vim.cmd("vsplit")
+      local win = vim.api.nvim_get_current_win()
+      vim.cmd("resize 17") -- 16 text rows under the winbar
+      local h = api.open_chat({
+        backend = "talk",
+        id = "s1",
+        win = win,
+        title = "chat",
+        box_rows = { min = 1, max = 10, history = 10 },
+      })
+      T.eq(vim.fn.getwininfo(win)[1].height, 16)
+      T.eq(rows_with(h, n_lines(3)), 3)
+      T.eq(rows_with(h, n_lines(8)), 4, "16 rows - 10 of history - 2 of border")
+      local box = box_win(h)
+      vim.api.nvim_set_current_win(box)
+      vim.api.nvim_win_set_cursor(box, { 8, 0 })
+      vim.cmd("redraw")
+      T.eq(vim.fn.line("w$", box), 8, "the last line shows: the box scrolls inside itself")
+      vim.api.nvim_win_set_height(win, 23)
+      vim.cmd("doautocmd WinResized")
+      T.eq(vim.api.nvim_win_get_height(box_win(h)), 8, "grown with the window")
+      vim.api.nvim_win_set_height(win, 13)
+      vim.cmd("doautocmd WinResized")
+      T.eq(vim.api.nvim_win_get_height(box_win(h)), 1, "a window too short keeps min")
+    end)
+  end
+)

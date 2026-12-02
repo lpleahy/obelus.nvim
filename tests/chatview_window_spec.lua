@@ -8,7 +8,8 @@ local repo = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 -- In the child. `n` question and answer turns; opts: below (a split under the
 -- chat), float (the caller's window is a float), chat (keys.chat), before
 -- (Lua run first), long (answers of ten lines: where a short window leaves the
--- history's view then depends on the last answer).
+-- history's view then depends on the last answer), stack (the chat is a split
+-- under the plan, as on a narrow screen), open (more api.open_chat options).
 local PREAMBLE = [==[
   local root, n, opts = ...
   vim.o.mouse, vim.o.swapfile = "a", false
@@ -61,7 +62,7 @@ local PREAMBLE = [==[
       relative = "editor", row = 2, col = 5, width = 70, height = 20, border = "rounded",
     })
   else
-    vim.cmd("rightbelow vsplit")
+    vim.cmd(opts.stack and "belowright split" or "rightbelow vsplit")
     win = vim.api.nvim_get_current_win()
     if opts.below then
       vim.cmd("belowright new")
@@ -69,7 +70,7 @@ local PREAMBLE = [==[
       vim.api.nvim_set_current_win(win)
     end
   end
-  h = api.open_chat({
+  h = api.open_chat(vim.tbl_extend("force", {
     backend = "talk",
     id = "s1",
     win = win,
@@ -77,7 +78,7 @@ local PREAMBLE = [==[
     on_close = function(_, reason)
       closed[#closed + 1] = reason
     end,
-  })
+  }, opts.open or {}))
   function box()
     local b = h.bufs().input
     return b and vim.fn.bufwinid(b) or -1
@@ -116,6 +117,21 @@ local PREAMBLE = [==[
       s.text = table.concat(vim.api.nvim_buf_get_lines(h.bufs().input, 0, -1, false), "\n")
     end
     return s
+  end
+  -- the screen cell (row, col, 1-based) where `text` starts, at or right of
+  -- column `from` (ASCII text only)
+  function find(text, from)
+    for r = 1, vim.o.lines do
+      for c = from or 1, vim.o.columns - #text + 1 do
+        local i = 1
+        while i <= #text and vim.fn.screenstring(r, c + i - 1) == text:sub(i, i) do
+          i = i + 1
+        end
+        if i > #text then
+          return { r, c }
+        end
+      end
+    end
   end
 ]==]
 
@@ -166,6 +182,13 @@ local function with_child(n, opts, fn)
     end
     function c.mouse(button, action, row, col)
       child:request("nvim_input_mouse", { button, action, "", 0, row, col })
+    end
+    -- the colours of a screen cell: { fg, bg } (nil: Normal's)
+    function c.colours(cell)
+      local id = child:lua("return vim.fn.screenattr(...)", cell[1], cell[2])
+      child:lua("return 1") -- (the UI's attribute table is up to date)
+      local a = (child.attrs[id] or {}).rgb or {}
+      return { a.foreground, a.background }
     end
     function c.resize(cols, rows)
       child:request("nvim_ui_try_resize", { cols, rows })
@@ -1943,3 +1966,183 @@ T.it("safe: an error at the next key while the cursor is lent: one message, and 
     T.eq(c.lua("return vim.v.errmsg"), "")
   end)
 end)
+
+-- 7. the look and the reply box's rows ----------------------------------------
+
+-- What the screen shows of the view: the text, bar and fill of answer 2 and of
+-- the draft in the box, the box's title (border), and where the cursor is.
+local function looks(c)
+  local s = c.state()
+  local col = c.lua("return vim.api.nvim_win_get_position(h.win())[2] + 1")
+  local function at(text)
+    local cell = c.lua("return find(...)", text, col)
+    T.ok(cell ~= vim.NIL, text .. ": not on the screen")
+    return cell
+  end
+  local text, draft, title = at("invented answer 2"), at("draft text"), at("reply")
+  return {
+    text = c.colours(text),
+    bar = c.colours({ text[1], col }),
+    box = c.colours(draft),
+    title = c.colours(title),
+    cur = s.cur,
+    mode = s.mode,
+    draft = s.text,
+  }
+end
+
+local function filled(l, want, what)
+  for _, k in ipairs({ "text", "box", "title" }) do
+    if want then
+      T.ok(l[k][2] ~= nil, what .. ": " .. k .. " has no fill")
+    else
+      T.is_nil(l[k][2], what .. ": " .. k .. " has a fill")
+    end
+  end
+end
+
+T.it(
+  "look: gl in the history and in the box switches the view's look; text, bar and border keep their colours",
+  function()
+    with_child(2, { open = { look = "plain" } }, function(c)
+      c.lua("h.set_draft('draft text')")
+      c.focus("history")
+      local plain = looks(c)
+      filled(plain, false, "plain")
+      T.ok(plain.bar[1] ~= nil and plain.title[1] ~= nil, "the bar or the border lost its colour")
+      c.keys("gl")
+      local bubbles = looks(c)
+      filled(bubbles, true, "gl in the history")
+      for _, k in ipairs({ "text", "bar", "box", "title" }) do
+        T.eq(bubbles[k][1], plain[k][1], k .. ": the colour changed with the look")
+      end
+      T.eq({ bubbles.cur, bubbles.draft }, { "chat", "draft text" })
+      c.focus("input")
+      c.keys("gl")
+      local again = looks(c)
+      filled(again, false, "gl in the box")
+      T.eq({ again.cur, again.mode, again.draft }, { "box", "n", "draft text" })
+      T.eq(c.keys("gl").cur, "box")
+      filled(looks(c), true, "gl in the box again")
+    end)
+  end
+)
+
+T.it(
+  "look: the default is bubbles; with the session's plain look on no view has a fill; plain wins either way",
+  function()
+    with_child(2, {}, function(c)
+      c.lua("h.set_draft('draft text') said = {} vim.notify = function(m) said[#said + 1] = m end")
+      c.focus("history")
+      filled(looks(c), true, "the default")
+      c.keys(":ObelusTransparent on<CR>")
+      filled(looks(c), false, "bubbles, session plain")
+      c.keys("gl")
+      filled(looks(c), false, "plain, session plain")
+      c.keys(":ObelusTransparent off<CR>")
+      filled(looks(c), false, "plain, session off")
+      c.keys(":ObelusTransparent on<CR>")
+      c.keys("gl")
+      filled(looks(c), false, "bubbles again, session plain")
+      T.contains(c.lua("return said[#said]"), "chat look bubbles (the plain look of the session is on")
+      c.keys(":ObelusTransparent off<CR>")
+      filled(looks(c), true, "bubbles, session off")
+    end)
+  end
+)
+
+T.it("look: keys.chat.look rebinds the key or removes it; the hint footer lists it", function()
+  with_child(2, { chat = { look = "<F4>" }, open = { look = "plain" } }, function(c)
+    c.lua("h.set_draft('draft text')")
+    c.focus("history")
+    c.keys("gl")
+    filled(looks(c), false, "gl, rebound")
+    c.keys("<F4>")
+    filled(looks(c), true, "<F4>")
+    c.lua("require('obelus').toggle_hints() require('obelus.chatview').refresh()")
+    c.settle()
+    T.ok(c.lua("return find('<F4> look') ~= nil"), "the footer does not list <F4> look")
+  end)
+  with_child(2, { chat = { look = false }, open = { look = "plain" } }, function(c)
+    c.lua("h.set_draft('draft text')")
+    c.focus("history")
+    c.keys("gl")
+    filled(looks(c), false, "removed")
+    c.lua("require('obelus').toggle_hints() require('obelus.chatview').refresh()")
+    c.settle()
+    T.ok(c.lua("return find('bottom') ~= nil"), "no footer")
+    T.ok(not c.lua("return find('look') ~= nil"), "the footer lists a removed key")
+  end)
+  with_child(2, {}, function(c)
+    c.lua("require('obelus').toggle_hints() require('obelus.chatview').refresh()")
+    c.settle()
+    T.ok(c.lua("return find('gl look') ~= nil"), "the footer does not list gl look")
+  end)
+end)
+
+T.it(
+  "box_rows: typed lines grow the one-row box until the history would drop under 10 rows; then it scrolls",
+  function()
+    with_child(8, { stack = true, long = true, open = { box_rows = { min = 1, max = 10, history = 10 } } }, function(c)
+      c.lua("vim.api.nvim_win_set_height(win, 17)") -- 16 rows under the winbar
+      c.focus("input")
+      local s = c.state()
+      T.eq(s.box[2], 1, "empty")
+      seated(s, "empty")
+      s = c.keys("ione<CR>two")
+      T.eq(s.box[2], 2)
+      seated(s, "two lines")
+      for i, rows in ipairs({ 3, 4, 4, 4 }) do
+        s = c.keys("<CR>line " .. i + 2)
+        T.eq(s.box[2], rows, (i + 2) .. " lines")
+        seated(s, (i + 2) .. " lines")
+      end
+      T.eq(c.lua("return vim.fn.line('w$', box())"), 6, "the last line typed is not shown")
+      T.eq(c.lua("return vim.fn.getwininfo(h.win())[1].height") - s.box[2] - 2, 10, "history rows")
+      s = c.keys("<Esc>")
+      c.lua("vim.api.nvim_win_set_height(win, 30)")
+      s = c.state()
+      T.eq(s.box[2], 6, "the window grew: the box shows all six lines")
+      seated(s, "grown")
+      c.focus("input")
+      s = c.keys("ggdG")
+      T.eq(s.box[2], 1, "emptied")
+    end)
+  end
+)
+
+T.it(
+  "follow: a narrow chat shrunk to its bar and reply box while a pane is open over it, then given its rows back",
+  function()
+    for _, where in ipairs({ "input", "history" }) do
+      with_child(
+        8,
+        { stack = true, long = true, open = { box_rows = { min = 1, max = 10, history = 10 } } },
+        function(c)
+          c.lua("vim.api.nvim_win_set_height(win, 16)")
+          c.focus(where)
+          seated(c.state(), "open")
+          -- a quiz pane opens between the plan and the chat; the chat keeps its bar
+          -- and the box; an answer comes while it is that short
+          c.lua([[
+        vim.api.nvim_set_current_win(win)
+        vim.cmd("aboveleft new")
+        quiz = vim.api.nvim_get_current_win()
+        vim.api.nvim_win_set_height(win, 4)
+        h.send("the quiz") sends[1]({ type = "start" })
+        for i = 1, 12 do sends[1]({ type = "delta", text = "quiz line " .. i .. "\n\n" }) end
+        sends[1]({ type = "done" })
+      ]])
+          local s = c.state()
+          T.eq(s.size.chat[2], 4)
+          T.ok(s.bottom, where .. ": short, the last line is not shown")
+          c.lua("vim.api.nvim_win_close(quiz, true) vim.api.nvim_win_set_height(win, 16)")
+          seated(c.state(), where .. ": given its rows back")
+          c.lua("vim.api.nvim_win_set_height(win, 2)")
+          c.lua("vim.api.nvim_win_set_height(win, 20)")
+          seated(c.state(), where .. ": 2 rows, then 20")
+        end
+      )
+    end
+  end
+)

@@ -203,9 +203,11 @@
 + Obelus_RenderMdTableHead  {fg="#e0e2ea"}
 + Obelus_RenderMdTableRow  {fg="#e0e2ea"}
 + Obelus_RenderMdUnchecked  {fg="#8cf8f7"}
-## diff vs before obelus loaded: namespaces (8)
+## diff vs before obelus loaded: namespaces (10)
 + obelus  
 + obelus_band  
++ obelus_chat_plain  
++ obelus_chat_plain_box  
 + obelus_mention  
 + obelus_mention_hl  
 + obelus_panel  
