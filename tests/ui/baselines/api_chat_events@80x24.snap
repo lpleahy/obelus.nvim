@@ -232,15 +232,15 @@ B3 ns=obelus_panel (46)
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
 + buf([scratch]) n Z  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#af96c3ca81ca>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#8a8cc0950248>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#8a8cc0950248>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#8a8cc0950248>
-+ buf([scratch]) n gl  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#8a8cc0950248>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
++ buf([scratch]) n gl  desc=nil silent=1 noremap=0 nowait=1 expr=1 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#71f59d1ca7c4>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
 + buf([scratch]) n q  desc=nil silent=1 noremap=1 nowait=1 expr=0 script=0 rhs=<lua <REPO>/lua/obelus/chatview.lua#2ecb448eb771>
-## registry changes since setup: autocmds (26)
+## registry changes since setup: autocmds (34)
 + nvim.treesitter.query_cache_reset OptionSet pattern="runtimepath" buffer=-  once=false desc=nil run=<lua <VIMRUNTIME>/lua/vim/treesitter/query.lua#e41c300af5c0>
 + obelus_api BufWinEnter pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ae060f3c34c0>
 + obelus_api BufWipeout pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/api.lua#ddd5dcf5adec>
@@ -251,7 +251,11 @@ B3 ns=obelus_panel (46)
 + obelus_chatview TabNew pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
 + obelus_chatview TabNewEntered pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5460d29bd1d0>
 + obelus_chatview WinResized pattern="*" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#240ccdd1e6d6>
++ obelus_chatview_1 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
++ obelus_chatview_1 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
 + obelus_chatview_1 BufWipeout pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5f83e74e9c81>
++ obelus_chatview_1 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
++ obelus_chatview_1 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
 + obelus_chatview_1 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
 + obelus_chatview_1 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
 + obelus_chatview_1 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#46db93a4dd08>
@@ -259,7 +263,11 @@ B3 ns=obelus_panel (46)
 + obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#247dc2fb111e>
 + obelus_chatview_1 WinEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#a61de0482bde>
 + obelus_chatview_1 WinScrolled pattern="<win [scratch] split>" buffer=-  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#135fa67b7fd8>
++ obelus_chatview_2 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
++ obelus_chatview_2 BufEnter pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
 + obelus_chatview_2 BufWipeout pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5f83e74e9c81>
++ obelus_chatview_2 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
++ obelus_chatview_2 SafeState pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#ae1b7d85f220>
 + obelus_chatview_2 TextChanged pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
 + obelus_chatview_2 TextChangedI pattern="<buffer>" buffer=[scratch]  once=false desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#5a4c33171ff9>
 + obelus_chatview_2 WinClosed pattern="<win [scratch] float>" buffer=-  once=true desc=nil run=<lua <REPO>/lua/obelus/chatview.lua#46db93a4dd08>

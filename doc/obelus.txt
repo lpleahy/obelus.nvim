@@ -689,9 +689,11 @@ keys.chat                                            *obelus-config-keys.chat*
                                wins: while it is on, neither look has fills.
                                Mapped only where the key is free: a map of
                                your own (global, or in that buffer, or one
-                               that starts with the key), made before or
-                               after, wins, and the hint footer then leaves
-                               it out. The handle's `set_look()` switches
+                               that starts with the key, whatever its right
+                               side), made before or after, wins: it gets
+                               the key as typed, with its count, register
+                               and the keys after it, and the hint footer
+                               then leaves the key out. The handle's `set_look()` switches
                                the look with or without the key
     maximize       `Z`         Toggle the chat popup full-screen and back
                                (also works while HOVERING: bound on the source

@@ -2171,6 +2171,109 @@ for _, case in ipairs(MAP_CASES) do
   )
 end
 
+-- The look key never stands between the user and a map of theirs: a map
+-- with a string right side counts as one, and a map made later gets the key
+-- as typed, with its count, register and the keys after it.
+local HIT = [[<Cmd>let g:hit = get(g:, 'hit', 0) + 1<CR>]]
+for _, timing in ipairs({ "before", "after" }) do
+  for _, scope in ipairs({ "global", "buffer" }) do
+    for _, where in ipairs({ "history", "input" }) do
+      T.it(
+        ("look key: a %s map of gl with a string right side, made %s, in the %s"):format(scope, timing, where),
+        function()
+          local set = scope == "global" and ("vim.keymap.set('n', 'gl', %q)"):format(HIT)
+            or (
+              "vim.api.nvim_create_autocmd('FileType', { pattern = { 'markdown', 'obelus_reply' }, "
+              .. "callback = function(a) vim.keymap.set('n', 'gl', %q, { buffer = a.buf }) end })"
+            ):format(HIT)
+          with_child(2, { before = timing == "before" and set or nil }, function(c)
+            c.focus(where)
+            if timing == "after" then
+              c.lua(scope == "global" and set or ("vim.keymap.set('n', 'gl', %q, { buffer = 0 })"):format(HIT))
+            end
+            c.keys("gl")
+            T.eq(c.lua("return vim.g.hit or 0"), 1, "the user's map did not run")
+          end)
+        end
+      )
+    end
+  end
+end
+
+local LATE = {
+  {
+    "a callback gets the count and register",
+    map = "vim.keymap.set('n', 'gl', function() vim.g.seen = { vim.v.count, vim.v.count1, vim.v.register } end)",
+    keys = '"a3gl',
+    read = "return vim.g.seen",
+    want = { 3, 3, "a" },
+  },
+  {
+    "an <expr> map gets the count",
+    map = "vim.keymap.set('n', 'gl', function() vim.g.seen = { vim.v.count, vim.v.count1 } return 'j' end, { expr = true })",
+    keys = "3gl",
+    read = "return vim.g.seen",
+    want = { 3, 3 },
+  },
+  {
+    "an <expr> map to g@ takes the motion typed after it",
+    map = "vim.g.ops = 0 _G.look_op = function() vim.g.ops = vim.g.ops + 1 end "
+      .. "vim.go.operatorfunc = 'v:lua.look_op' vim.keymap.set('n', 'gl', function() return 'g@' end, { expr = true })",
+    keys = "glj",
+    read = "return { vim.g.ops, vim.api.nvim_get_mode().mode }",
+    want = { 1, "n" },
+  },
+  {
+    "an operator-pending map of gl is not ours to touch",
+    ours = 1, -- the view's normal-mode gl stays
+    map = "vim.keymap.set('o', 'gl', function() vim.g.seen = true return 'w' end, { expr = true })",
+    keys = "dgl",
+    read = "return vim.g.seen",
+    want = true,
+  },
+  {
+    "a map made by keys typed ahead of gl gets it as typed",
+    ahead = true,
+    map = "<Cmd>lua vim.keymap.set('n', 'gl', function() vim.g.seen = { vim.v.count, vim.v.register } end)<CR>",
+    keys = '"b2gl',
+    read = "return vim.g.seen",
+    want = { 2, "b" },
+  },
+  {
+    "an <expr> map to g@ made by keys typed ahead of gl takes the motion after it",
+    ahead = true,
+    map = "<Cmd>lua vim.g.ops = 0 _G.look_op = function() vim.g.ops = vim.g.ops + 1 end "
+      .. "vim.go.operatorfunc = 'v:lua.look_op' vim.keymap.set('n', 'gl', function() return 'g@' end, { expr = true })<CR>",
+    keys = "glj",
+    read = "return { vim.g.ops, vim.api.nvim_get_mode().mode }",
+    want = { 1, "n" },
+  },
+}
+for _, case in ipairs(LATE) do
+  for _, where in ipairs({ "history", "input" }) do
+    T.it(("look key: made after the view opened, %s, in the %s"):format(case[1], where), function()
+      with_child(8, { long = true }, function(c)
+        c.lua("h.set_draft('one two\\nthree four\\nfive\\nsix')")
+        c.focus(where)
+        c.keys("gg0")
+        if case.ahead then
+          c.keys(case.map .. case.keys) -- in one input: no wait between them
+        else
+          c.lua(case.map)
+          c.settle()
+          T.eq(
+            c.lua("return vim.fn.maparg('gl', 'n', false, true).buffer"),
+            case.ours or 0,
+            "the view's own map is still there before the key: Obelus would stand between"
+          )
+          c.keys(case.keys)
+        end
+        T.eq(c.lua(case.read), case.want, "the user's map")
+      end)
+    end)
+  end
+end
+
 T.it(
   "box_rows: typed lines grow the one-row box until the history would drop under 10 rows; then it scrolls",
   function()

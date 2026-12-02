@@ -160,12 +160,13 @@ local function lines_of(list)
 end
 
 -- A user's map of `lhs` in `buf`: a buffer or global one with that key, or
--- one that starts with it (our nowait map would hide it). `ours` is not one.
+-- one that starts with it (our nowait map would hide it), whatever its right
+-- side. `ours` (our map's callback) is not one.
 local function user_map(buf, lhs, ours)
   local k = vim.keycode(lhs)
   for _, maps in ipairs({ vim.api.nvim_buf_get_keymap(buf, "n"), vim.api.nvim_get_keymap("n") }) do
     for _, m in ipairs(maps) do
-      if m.callback ~= ours and vim.startswith(vim.keycode(m.lhs), k) then
+      if (ours == nil or m.callback ~= ours) and vim.startswith(vim.keycode(m.lhs), k) then
         return true
       end
     end
@@ -763,22 +764,36 @@ local function send(v, text)
 end
 
 -- keys.chat.look: mapped only in a buffer where the user has no map of that
--- key, and given up when they make one later (look_key)
+-- key, and given up as soon as they make one (look_key): whenever Neovim
+-- waits for a key in that buffer, on entering it and at each paint. A map
+-- made by keys typed ahead of ours is found when ours runs: it goes, and the
+-- key it returns is mapped again, so the user's map gets it as typed (count,
+-- register, and the keys after it, in order).
 local function look_map(v, buf)
   local lhs = require("obelus.config").chat_key("look", "gl")
   if not lhs or user_map(buf, lhs) then
     return
   end
-  local fn
-  fn = function()
+  local fn = function()
     if look_key(v, buf) then
-      toggle_look(v)
-    else -- the user's map, made since
-      vim.api.nvim_feedkeys(vim.keycode(lhs), "m", false)
+      vim.schedule(function()
+        toggle_look(v)
+      end)
+      return "<Ignore>"
     end
+    return "<Ignore>" .. lhs -- mapped again: a right side that starts with its own key would not be
   end
-  vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, silent = true })
+  vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, silent = true, expr = true, remap = true })
   v.look_maps[buf] = { lhs = lhs, fn = fn }
+  vim.api.nvim_create_autocmd({ "SafeState", "BufEnter" }, {
+    group = v.group,
+    buffer = buf,
+    callback = function()
+      if v.look_maps[buf] and not look_key(v, buf) and live(v) then
+        place_box(v) -- the footer without the key
+      end
+    end,
+  })
 end
 
 local function map_keys(v, buf, box)
