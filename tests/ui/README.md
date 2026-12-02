@@ -44,7 +44,7 @@ Requirements: `nvim` (the version in `baselines/NVIM_VERSION`) and `perl` on
 `PATH` with its core `POSIX` and `Time::HiRes` modules, which run the process
 supervisor (`supervise.pl`), plus `ps`. Both modules ship with Perl 5 itself;
 on Linux install the distribution's full `perl` package. A CI job must provide
-it explicitly (this repository has no CI workflow yet). `run.sh` checks for Perl
+it explicitly; `.github/workflows/test.yml` checks for both before `make test`. `run.sh` checks for Perl
 and both modules before creating anything, and exits 2 with a message if they
 are missing.
 
