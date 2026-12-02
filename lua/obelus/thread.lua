@@ -790,39 +790,11 @@ local function unescape(text)
   return (text:gsub("\\(" .. PUNCT .. ")", "%1"))
 end
 
--- The named character references an address decodes: HTML's most common ones.
--- An unknown name stays as written (as CommonMark keeps one it does not know).
-local ENTITIES = {
-  amp = "&",
-  lt = "<",
-  gt = ">",
-  quot = '"',
-  apos = "'",
-  nbsp = "\194\160",
-  copy = "©",
-  reg = "®",
-  trade = "™",
-  hellip = "…",
-  ndash = "–",
-  mdash = "—",
-  lsquo = "‘",
-  rsquo = "’",
-  ldquo = "“",
-  rdquo = "”",
-  laquo = "«",
-  raquo = "»",
-  middot = "·",
-  bull = "•",
-  deg = "°",
-  euro = "€",
-  pound = "£",
-  yen = "¥",
-  sect = "§",
-  para = "¶",
-  times = "×",
-  divide = "÷",
-  plusmn = "±",
-}
+-- The named character references an address decodes: all of HTML5's that end
+-- in ";" (lua/obelus/entities.lua, generated from WHATWG's entities.json; see
+-- its header). Loaded on the first address with a "&", never at startup. An
+-- unknown name stays as written, as CommonMark keeps one.
+local entities
 
 -- One character reference as CommonMark reads it (&name; &#123; &#x7B;), or nil.
 local function char_ref(ref)
@@ -835,7 +807,8 @@ local function char_ref(ref)
     end
     return vim.fn.nr2char(cp, 1)
   end
-  return ENTITIES[ref]
+  entities = entities or require("obelus.entities")
+  return entities[ref]
 end
 
 -- An address as CommonMark reads its destination: backslash escapes of ASCII

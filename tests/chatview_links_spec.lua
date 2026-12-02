@@ -810,6 +810,45 @@ T.it(
   end
 )
 
+T.it(
+  'every HTML5 named reference is decoded for gx (&AMP; &colon; &sol; &COPY;, two code points); &foo; stays; the table loads only for a "&"',
+  function()
+    -- no "&" in any address: the table is not loaded
+    with_child(function(c)
+      c.lua("at('answer,')")
+      c.keys("gx")
+      T.eq(c.lua("return package.loaded['obelus.entities'] == nil"), true, "the table loaded with no & in an address")
+    end)
+    local reply = table.concat({
+      "[Amp](https://example.invalid/?a=1&AMP;b=2) one",
+      "",
+      "[Colon](https&colon;&sol;&sol;example.invalid/c) two",
+      "",
+      "[Copy](https://example.invalid/&COPY;) three",
+      "",
+      "[Two](https://example.invalid/&NotEqualTilde;) four",
+      "",
+      "[Foo](https://example.invalid/&foo;x) five",
+    }, "\n")
+    with_child(function(c)
+      for _, case in ipairs({
+        { "Amp", "https://example.invalid/?a=1&b=2", "[Amp](https://example.invalid/?a=1&AMP;b=2)" },
+        { "Colon", "https://example.invalid/c", "[Colon](https&colon;&sol;&sol;example.invalid/c)" },
+        { "Copy", "https://example.invalid/\194\169", "[Copy](https://example.invalid/&COPY;)" },
+        { "Two", "https://example.invalid/\226\137\130\204\184", "[Two](https://example.invalid/&NotEqualTilde;)" },
+        { "Foo", "https://example.invalid/&foo;x", "[Foo](https://example.invalid/&foo;x)" },
+      }) do
+        c.lua("at('" .. case[1] .. "') opened = {}")
+        c.keys("gx")
+        T.eq(c.lua("return opened"), { case[2] }, case[1])
+        c.keys("yy")
+        T.contains(c.lua("return vim.fn.getreg('\"')"), case[3])
+      end
+      T.eq(c.lua("return package.loaded['obelus.entities'] ~= nil"), true)
+    end, reply)
+  end
+)
+
 -- 3. with markview and render-markdown loaded -------------------------------------
 
 local has_mv, has_rm = pcall(require, "markview"), pcall(require, "render-markdown")
