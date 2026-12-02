@@ -621,6 +621,195 @@ T.it("an address in <...>, a quoted title after it and parentheses in it: gx ope
   end, REPLY2)
 end)
 
+-- fix-2: every title position, appends through the end of a row, character references
+
+-- Neovim's own gx, as this view relies on it: it takes every url mark at the
+-- cursor, also one that ends there or has no width. If a Neovim changes that,
+-- this spec says so before the title-position spec below fails.
+T.it("Neovim's gx reads url marks as the view expects (a mark ending at the cursor; one with no width)", function()
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "LeftRight" })
+  local ns = vim.api.nvim_create_namespace("chatview_links_spec_probe")
+  vim.cmd("silent! only")
+  local win = vim.api.nvim_get_current_win()
+  local was = vim.api.nvim_win_get_buf(win)
+  vim.api.nvim_win_set_buf(win, buf)
+  local function urls(col)
+    vim.api.nvim_win_set_cursor(win, { 1, col })
+    return vim.ui._get_urls()
+  end
+  local ok, err = pcall(function()
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = 4, url = "L" })
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, 4, { end_col = 9, url = "R" })
+    T.eq(urls(4), { "L", "R" }, "a mark that ends at the cursor") -- the reason for url_marks
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, 3, { end_col = 3, url = "L" })
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, 4, { end_col = 9, url = "R" })
+    T.eq(urls(3), { "L" }, "a mark with no width at the cursor")
+    T.eq(urls(4), { "R" })
+  end)
+  vim.api.nvim_win_set_buf(win, was)
+  vim.api.nvim_buf_delete(buf, { force = true })
+  if not ok then
+    error(err, 0)
+  end
+end)
+
+local REPLY3 = table.concat({
+  "[Left](https://example.invalid/l)[Right](https://example.invalid/r) one",
+  "",
+  "[X](https://example.invalid/x)[Y](https://example.invalid/y)[Z](https://example.invalid/z) two",
+  "",
+  "[Grüß](https://example.invalid/g)[中文](https://example.invalid/c)[é](https://example.invalid/e) three",
+  "",
+  "[A long title that wraps over the row here](https://example.invalid/w)[Next](https://example.invalid/n) four",
+}, "\n")
+local TITLES3 = {
+  { "Left", "https://example.invalid/l" },
+  { "Right", "https://example.invalid/r" },
+  { "X", "https://example.invalid/x" },
+  { "Y", "https://example.invalid/y" },
+  { "Z", "https://example.invalid/z" },
+  { "Grüß", "https://example.invalid/g" },
+  { "中文", "https://example.invalid/c" },
+  { "é", "https://example.invalid/e" },
+  { "A long title that wraps over the row here", "https://example.invalid/w" },
+  { "Next", "https://example.invalid/n" },
+}
+
+T.it(
+  "gx at every character of every title opens exactly that title's address: side by side, one character, multibyte, wrapped; plain and bubbles",
+  function()
+    for _, look in ipairs({ "plain", "bubbles" }) do
+      with_child(function(c)
+        -- every title position, found in the rows as shown (a wrapped title is
+        -- joined with one space), independent of the view's own records
+        local points = c.lua(
+          [=[
+        local titles = ...
+        local lines = vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false)
+        local flat, ranges = table.concat(lines, " "), {}
+        local from = 1
+        for _, t in ipairs(titles) do
+          local a, b = flat:find(t[1], from, true)
+          assert(a, "missing title " .. t[1])
+          ranges[#ranges + 1] = { a, b, t[2] }
+          from = b + 1
+        end
+        local points, offset = {}, 0
+        for row, line in ipairs(lines) do
+          local col = 0
+          for ch in line:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+            local p = offset + col + 1
+            for _, r in ipairs(ranges) do
+              if p >= r[1] and p <= r[2] then
+                points[#points + 1] = { row, col, r[3], ch }
+              end
+            end
+            col = col + #ch
+          end
+          offset = offset + #line + 1
+        end
+        return points
+      ]=],
+          TITLES3
+        )
+        T.ok(#points >= 60, "few title points: " .. #points)
+        local bad = {}
+        for _, p in ipairs(points) do
+          c.lua("local p = ... vim.api.nvim_win_set_cursor(win, { p[1], p[2] }) opened = {}", p)
+          c.keys("gx")
+          local got = c.lua("return opened")
+          if not vim.deep_equal(got, { p[3] }) then
+            bad[#bad + 1] = ("%s row %d col %d %q: %s"):format(look, p[1], p[2], p[4], vim.inspect(got))
+          end
+        end
+        T.eq(bad, {}, "wrong addresses")
+      end, REPLY3, "chat_look = '" .. look .. "'")
+    end
+  end
+)
+
+-- The reviewer's append matrix: old text char-, line- or block-wise; 'selection'
+-- inclusive or exclusive; "Ayy, "Ayiw, v$"Ay, ve"Ay. Each against the same keys
+-- in a plain buffer with the same rows: the register, its type, the cursor and
+-- other registers as Neovim leaves them, apart from the link syntax; and a
+-- char- or line-wise append keeps the address.
+local REPLY_AB = "Read [Alpha](https://example.invalid/a) and [Beta](https://example.invalid/b) end."
+for _, oldtype in ipairs({ "v", "V", "\0224" }) do
+  for _, selection in ipairs({ "inclusive", "exclusive" }) do
+    for _, key in ipairs({ '"Ayy', '"Ayiw', 'v$"Ay', 've"Ay' }) do
+      local label = (oldtype == "v" and "char" or oldtype == "V" and "line" or "block") .. "-wise old text"
+      T.it(("append %s, selection=%s, %s: as Neovim's, with the address"):format(label, selection, key), function()
+        local got = {}
+        for _, kind in ipairs({ "plain", "view" }) do
+          with_child(function(c)
+            if kind == "plain" then
+              c.lua([[
+                local lines = vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false)
+                vim.cmd("leftabove new")
+                vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+                win = vim.api.nvim_get_current_win()
+                local b = vim.api.nvim_get_current_buf()
+                h = { bufs = function() return { history = b } end }
+              ]])
+            end
+            c.lua("at('Alpha')")
+            c.lua(
+              [[local ty, sel = ... vim.o.selection = sel
+                vim.fn.setreg("a", "OLD [raw](saved)", ty) vim.fn.setreg("z", "KEEP") vim.fn.setreg("0", "ZERO")]],
+              oldtype,
+              selection
+            )
+            c.keys(key)
+            got[kind] = c.lua([[return { a = vim.fn.getreg("a"), type = vim.fn.getregtype("a"),
+              zero = vim.fn.getreg("0"), z = vim.fn.getreg("z"), unnamed = vim.fn.getreg('"'),
+              cursor = vim.api.nvim_win_get_cursor(win) }]])
+          end, REPLY_AB)
+        end
+        if oldtype ~= "\0224" then
+          T.contains(got.view.a, "[Alpha](https://example.invalid/a)", "the address is lost")
+          T.eq(select(2, got.view.a:gsub("OLD %[raw%]%(saved%)", "")), 1, "the old text twice or changed")
+        end
+        for _, r in ipairs({ "a", "unnamed", "zero" }) do
+          got.view[r] = got.view[r]:gsub("%[([^%]]+)%]%(https://example.invalid/[ab]%)", "%1")
+        end
+        T.eq(got.view, got.plain, "not as Neovim leaves it")
+      end)
+    end
+  end
+end
+
+T.it(
+  "character references in an address are decoded for gx (&amp; &#38; &#x26;); a yank keeps them as written",
+  function()
+    local reply = table.concat({
+      "[Entity](https://example.invalid/?a=1&amp;b=2&#38;c=3&#x26;d=4) one",
+      "",
+      "[Literal](https://example.invalid/\\&amp;x) two",
+      "",
+      "[Odd](https://example.invalid/&nosuch;&#0;) three",
+    }, "\n")
+    with_child(function(c)
+      for _, case in ipairs({
+        {
+          "Entity",
+          "https://example.invalid/?a=1&b=2&c=3&d=4",
+          "[Entity](https://example.invalid/?a=1&amp;b=2&#38;c=3&#x26;d=4)",
+        },
+        { "Literal", "https://example.invalid/&amp;x", "[Literal](https://example.invalid/\\&amp;x)" },
+        { "Odd", "https://example.invalid/&nosuch;\239\191\189", "[Odd](https://example.invalid/&nosuch;&#0;)" },
+      }) do
+        c.lua("at('" .. case[1] .. "') opened = {}")
+        c.keys("gx")
+        T.eq(c.lua("return opened"), { case[2] }, case[1])
+        c.keys("yy")
+        T.contains(c.lua("return vim.fn.getreg('\"')"), case[3])
+      end
+    end, reply)
+  end
+)
+
 -- 3. with markview and render-markdown loaded -------------------------------------
 
 local has_mv, has_rm = pcall(require, "markview"), pcall(require, "render-markdown")

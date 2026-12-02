@@ -1902,8 +1902,11 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     when the title wraps over rows; a block-wise yank as shown; an append
     to a register, "Ayy, adds this yank only). A link is read as CommonMark
     reads an inline one: the destination in <...> or with its parentheses
-    balanced, backslash escapes, and a title after it ("...", '...' or
-    (...)) that is not part of the address. A link whose destination does
+    balanced, backslash escapes and character references (&amp; &#38;
+    &#x26;, decoded in the address; a copy keeps them as written), and a
+    title after it ("...", '...' or (...)) that is not part of the address.
+    Each character of a title opens that title's address, also where two
+    titles touch. A link whose destination does
     not end shows as it is written, and nothing opens. The view's
     record is never in the review list, quickfix, counts, batches, mentions
     or the JSONL. `close()` closes your window; the draft and a reply in

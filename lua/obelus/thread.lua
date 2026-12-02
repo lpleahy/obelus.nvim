@@ -790,6 +790,77 @@ local function unescape(text)
   return (text:gsub("\\(" .. PUNCT .. ")", "%1"))
 end
 
+-- The named character references an address decodes: HTML's most common ones.
+-- An unknown name stays as written (as CommonMark keeps one it does not know).
+local ENTITIES = {
+  amp = "&",
+  lt = "<",
+  gt = ">",
+  quot = '"',
+  apos = "'",
+  nbsp = "\194\160",
+  copy = "©",
+  reg = "®",
+  trade = "™",
+  hellip = "…",
+  ndash = "–",
+  mdash = "—",
+  lsquo = "‘",
+  rsquo = "’",
+  ldquo = "“",
+  rdquo = "”",
+  laquo = "«",
+  raquo = "»",
+  middot = "·",
+  bull = "•",
+  deg = "°",
+  euro = "€",
+  pound = "£",
+  yen = "¥",
+  sect = "§",
+  para = "¶",
+  times = "×",
+  divide = "÷",
+  plusmn = "±",
+}
+
+-- One character reference as CommonMark reads it (&name; &#123; &#x7B;), or nil.
+local function char_ref(ref)
+  local num = ref:match("^#(%d+)$")
+  local hex = ref:match("^#[xX](%x+)$")
+  if (num and #num <= 7) or (hex and #hex <= 6) then
+    local cp = tonumber(num or hex, num and 10 or 16)
+    if cp == 0 or cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) then
+      cp = 0xFFFD
+    end
+    return vim.fn.nr2char(cp, 1)
+  end
+  return ENTITIES[ref]
+end
+
+-- An address as CommonMark reads its destination: backslash escapes of ASCII
+-- punctuation and character references (&amp; &#38; &#x26;) decoded, in one
+-- pass, so "\&amp;" stays "&amp;".
+local function decode_dest(text)
+  local out, i, n = {}, 1, #text
+  while i <= n do
+    local ch = text:sub(i, i)
+    local nxt = text:sub(i + 1, i + 1)
+    if ch == "\\" and nxt:match(PUNCT) then
+      out[#out + 1], i = nxt, i + 2
+    else
+      local ref = ch == "&" and text:match("^&(#?[%w]+);", i)
+      local dec = ref and char_ref(ref)
+      if dec then
+        out[#out + 1], i = dec, i + #ref + 2
+      else
+        out[#out + 1], i = ch, i + 1
+      end
+    end
+  end
+  return table.concat(out)
+end
+
 local function link_at(line, s)
   local n, i, depth = #line, s + 1, 1
   while i <= n do -- the title, to its "]"
@@ -869,7 +940,7 @@ local function link_at(line, s)
   if line:sub(k, k) ~= ")" then
     return nil
   end
-  url = unescape(url)
+  url = decode_dest(url)
   if url == "" then
     return nil
   end

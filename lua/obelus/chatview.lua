@@ -810,6 +810,42 @@ end
 
 local URL_NS = vim.api.nvim_create_namespace("obelus_chat_link_urls")
 
+-- The url marks of the titles: history row -> { { from, to, url } }, byte
+-- columns of lines[row]. Neovim's gx (vim.ui._get_urls) takes every url mark
+-- at the cursor, and a mark that ENDS at the cursor counts too. So where a
+-- title starts right where another ends ([Left](l)[Right](r)), the first
+-- one's mark ends at its last character's first byte instead: that
+-- character still has it, and the next title's first character has only its
+-- own. Pieces of one title side by side are one mark.
+local function url_marks(links, lines)
+  local out = {}
+  for row, list in pairs(links) do
+    local marks = {}
+    local sorted = vim.deepcopy(list)
+    table.sort(sorted, function(a, b)
+      return a[1] < b[1]
+    end)
+    for _, l in ipairs(sorted) do
+      local last = marks[#marks]
+      if last and last[3] == l[3].url and last[2] == l[1] and last[4] == l[3] then
+        last[2] = l[2]
+      else
+        marks[#marks + 1] = { l[1], l[2], l[3].url, l[3] }
+      end
+    end
+    local line = lines[row] or ""
+    for i, m in ipairs(marks) do
+      local nxt = marks[i + 1]
+      if nxt and nxt[1] == m[2] and m[2] > m[1] then
+        m[2] = m[2] - 1 + vim.str_utf_start(line, m[2])
+      end
+      m[4] = nil
+    end
+    out[row] = marks
+  end
+  return out
+end
+
 -- A yank in the history gives a link back as Markdown, "[title](address)",
 -- where it shows only its title. A title wrapped over rows stays one link. A
 -- block-wise yank is left as it is.
@@ -836,10 +872,17 @@ end
 -- does not end with the yanked text.
 local function split_append(v, ev)
   local all = table.concat(ev.regcontents, "\n")
+  local eol = ev.regcontents[#ev.regcontents] == ""
   for _, linewise in ipairs(ev.regtype == "V" and { true, false } or { false }) do
-    local mine = table.concat(yanked_text(v.buf, linewise), "\n")
+    local yank = yanked_text(v.buf, linewise)
+    -- a character-wise yank through the end of its row (v$ with 'selection'
+    -- inclusive) holds the row's line break, though '] is on its last character
+    if not linewise and eol and yank[#yank] ~= "" then
+      yank[#yank + 1] = ""
+    end
+    local mine = table.concat(yank, "\n")
     if #all >= #mine and all:sub(#all - #mine + 1) == mine then
-      return all:sub(1, #all - #mine), yanked_text(v.buf, linewise), linewise
+      return all:sub(1, #all - #mine), yank, linewise
     end
   end
 end
@@ -1463,9 +1506,9 @@ function paint(v)
   -- (|vim.ui.open()|), and a gx of the user's, global or in this buffer, is
   -- theirs as in any buffer: the view maps no gx
   vim.api.nvim_buf_clear_namespace(v.buf, URL_NS, 0, -1)
-  for row, list in pairs(v.links) do
-    for _, l in ipairs(list) do
-      vim.api.nvim_buf_set_extmark(v.buf, URL_NS, row - 1, l[1], { end_col = l[2], url = l[3].url })
+  for row, marks in pairs(url_marks(v.links, lines)) do
+    for _, m in ipairs(marks) do
+      vim.api.nvim_buf_set_extmark(v.buf, URL_NS, row - 1, m[1], { end_col = m[2], url = m[3] })
     end
   end
   apply_look(v) -- also on a window or box that the view has taken since
