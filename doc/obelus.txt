@@ -695,7 +695,13 @@ keys.chat                                            *obelus-config-keys.chat*
                                and the keys after it, and the hint footer
                                then leaves the key out. The handle's `set_look()` switches
                                the look with or without the key
-    maximize       `Z`         Toggle the chat popup full-screen and back
+    open_link      `gx`        Open the address of the link under the
+                               cursor, else of the row's first link, with
+                               |vim.ui.open()|, as Neovim's own |gx| does
+                               (|obelus-api-chat| only, the conversation).
+                               The hint footer lists it while the
+                               conversation shows a link
+    maximize      `Z`         Toggle the chat popup full-screen and back
                                (also works while HOVERING: bound on the source
                                buffer only while its preview is showing — the
                                maximized hover takes the cursor: browse it with
@@ -838,6 +844,7 @@ local to those inputs, not `keys.prefix`-based) are configured as a group via
                                streams (|obelus-api-chat| only)
     look           `gl`        Bubbles <-> plain (|obelus-api-chat| only;
                                only where you have no map of that key)
+    open_link      `gx`        Open a link's address (|obelus-api-chat| only)
     maximize       `Z`         Toggle the chat popup full-screen and back
 
 nvim cannot horizontally scroll a WRAPPED window. `W` (chat window only, not
@@ -1892,7 +1899,11 @@ api.open_chat({opts})                               *obelus.api.open_chat()*
     the draft. Closing it with the box emptied drops a draft that was never
     sent, but keeps a sent message that got no answer (a failed turn, with
     its `turn_id`) and a stored unanswered one: both are offered again on the
-    next open. Error and notice rows wrap; none is cut at the width. The view's
+    next open. Error and notice rows wrap; none is cut at the width. A
+    Markdown link shows its title, wrapped as text, never its Markdown;
+    `open_link` (|obelus-config-keys.chat|, `gx`) opens its address, and a
+    yank in the conversation gives "[title](address)" back (one link when
+    the title wraps over rows; a block-wise yank as shown). The view's
     record is never in the review list, quickfix, counts, batches, mentions
     or the JSONL. `close()` closes your window; the draft and a reply in
     flight stay in memory, and opening the same chat again (any window)

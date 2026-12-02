@@ -787,34 +787,35 @@ end
 -- *italic* additionally requires a non-space, non-`*` character touching each
 -- delimiter — this is what keeps a spaced-out "2 * 3 = 6" from ever opening a span.
 -- Links render as TEXT ONLY, styled with S.link — the URL is dropped from the
--- RENDERED copy (same as markview's conceal); the stored turn text keeps it.
+-- RENDERED copy (same as markview's conceal); the stored turn text keeps it. A
+-- link's chunk carries it as `link = { url = … }` (a chat view's `gx` and copy).
 -- S = { code, bold, italic, strike, link } highlight group names; `base` is the
 -- surrounding text's hl (unstyled runs, and any style's fallback if unset in S).
 local function md_chunks(line, base, S)
   S = S or {}
   local out, pos, n = {}, 1, #line
   while pos <= n do
-    local best -- { s, e, hl, text }
-    local function consider(s, e, hl, text)
+    local best -- { s, e, hl, text, url?, span? }
+    local function consider(s, e, hl, text, url, span)
       if s and (not best or s < best.s) then
-        best = { s = s, e = e, hl = hl, text = text }
+        best = { s = s, e = e, hl = hl, text = text, url = url, span = span }
       end
     end
     local cs, ce = line:find("`[^`]+`", pos) -- `code`
     consider(cs, ce, S.code or base, cs and line:sub(cs + 1, ce - 1))
     local bs, be = line:find("%*%*[^*]+%*%*", pos) -- **bold**
-    consider(bs, be, S.bold or base, bs and line:sub(bs + 2, be - 2))
+    consider(bs, be, S.bold or base, bs and line:sub(bs + 2, be - 2), nil, true)
     local is1, ie1 = line:find("%*[^%s*]%*", pos) -- *x* (1-char content)
     local is2, ie2 = line:find("%*[^%s*][^*]-[^%s*]%*", pos) -- *xy...z* (2+-char content)
     local is, ie = is1, ie1
     if is2 and (not is or is2 < is) then
       is, ie = is2, ie2
     end
-    consider(is, ie, S.italic or base, is and line:sub(is + 1, ie - 1))
+    consider(is, ie, S.italic or base, is and line:sub(is + 1, ie - 1), nil, true)
     local ss, se = line:find("~~[^~]+~~", pos) -- ~~strike~~
-    consider(ss, se, S.strike or base, ss and line:sub(ss + 2, se - 2))
-    local lks, lke, ltext = line:find("%[([^%]]+)%]%([^%)]+%)", pos) -- [text](url)
-    consider(lks, lke, S.link or base, ltext)
+    consider(ss, se, S.strike or base, ss and line:sub(ss + 2, se - 2), nil, true)
+    local lks, lke, ltext, lurl = line:find("%[([^%]]+)%]%(([^%)]+)%)", pos) -- [text](url)
+    consider(lks, lke, S.link or base, ltext, lurl)
 
     if not best then
       out[#out + 1] = { line:sub(pos), base }
@@ -823,13 +824,75 @@ local function md_chunks(line, base, S)
     if best.s > pos then
       out[#out + 1] = { line:sub(pos, best.s - 1), base }
     end
-    out[#out + 1] = { best.text, best.hl }
+    if best.span and #best.text < #line and best.text:find("%[[^%]]+%]%([^%)]+%)") then
+      -- **[a title](url)**: a link inside a bold, italic or strike span
+      vim.list_extend(out, md_chunks(best.text, best.hl, { link = S.link }))
+    else
+      out[#out + 1] = { best.text, best.hl, link = best.url and { url = best.url } or nil }
+    end
     pos = best.e + 1
   end
   if #out == 0 then
     out = { { line, base } }
   end
   return out
+end
+
+-- A Markdown link, as md_chunks reads one.
+local LINK = "%[[^%]]+%]%([^%)]+%)"
+
+-- wrap(), for a line already styled by md_chunks: the widths are those of the
+-- text shown, so a link wraps by its TITLE and never shows its Markdown (wrap()
+-- on the raw line split "[a title](url)" at its spaces, and the pieces were no
+-- links any more). Spaces become one, none at a row's ends; a word wider than
+-- `width` goes out alone. A word's pieces keep their chunk's hl and link; the
+-- space between two words keeps the chunk that it was in. Returns rows of chunks.
+local function wrap_chunks(chunks, width)
+  local words, cur, gap = {}, nil, nil
+  for _, ch in ipairs(chunks) do
+    local text, pos = ch[1] or "", 1
+    while pos <= #text do
+      local s, e = text:find("%s+", pos)
+      local stop = s and s - 1 or #text
+      if stop >= pos then
+        if not cur then
+          cur = { parts = {}, w = 0, gap = gap }
+          words[#words + 1] = cur
+        end
+        local piece = text:sub(pos, stop)
+        cur.parts[#cur.parts + 1] = { piece, ch }
+        cur.w = cur.w + vim.fn.strdisplaywidth(piece)
+      end
+      if not s then
+        break
+      end
+      cur, gap, pos = nil, ch, e + 1
+    end
+  end
+  local rows, row, roww, last = {}, nil, 0, nil
+  local function put(text, src)
+    if last == src then
+      row[#row][1] = row[#row][1] .. text
+    else
+      row[#row + 1] = { text, src[2], link = src.link }
+      last = src
+    end
+  end
+  for _, wd in ipairs(words) do
+    if row and roww + 1 + wd.w <= width then
+      put(" ", wd.gap)
+      roww = roww + 1
+    else
+      rows[#rows + 1] = row
+      row, roww, last = {}, 0, nil
+    end
+    for _, p in ipairs(wd.parts) do
+      put(p[1], p[2])
+    end
+    roww = roww + wd.w
+  end
+  rows[#rows + 1] = row or {}
+  return rows
 end
 
 -- POST-PASS over one md_chunks() call's output: re-styles valid @mention slices
@@ -1812,7 +1875,7 @@ end
 -- — identical parsing/wrapping/highlighting, just appending structured rows instead
 -- of baked chunk-lists. `live`/`spinner` come from opts (thread.build no longer
 -- requires jobs/progress — see M.build).
-local function body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, inner, live, spinner)
+local function body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, inner, live, spinner, links)
   if agent and (t.text == nil or t.text == "") and live then
     -- streaming agent reply not yet started: spinner in the box
     content_row(rows, agent, bar, bg, { { spinner .. " thinking…", meta_hl, role = "meta" } })
@@ -1886,7 +1949,7 @@ local function body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, in
     end
     local out = {}
     for i, ch in ipairs(chunks) do
-      out[i] = { ch[1], meta_hl }
+      out[i] = { ch[1], meta_hl, link = ch.link }
     end
     return out
   end
@@ -1974,14 +2037,41 @@ local function body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, in
       -- when markview owns rendering (md=false) keep the raw line whole so it
       -- can wrap/parse it itself; in-house mode hard-wraps to the band width,
       -- with a hanging indent for list continuations (marker_text ~= nil)
-      local pieces
-      if md and marker_text ~= nil then
+      local pieces, styled
+      if md and links and raw:find(LINK) then
+        -- a chat view (opts.link_titles): style first, then wrap what shows
+        local lead, rest, w = "", line, inner
+        if marker_text ~= nil then
+          lead, rest = marker_text, remainder
+          if leadw > 0 and leadw <= math.max(inner - 12, 0) then
+            w = inner - leadw -- as wrap_hanging
+          else
+            lead, rest = "", marker_text .. remainder
+          end
+        end
+        styled = wrap_chunks(md_chunks(rest, lhl, S), w)
+        for si, chunks in ipairs(styled) do
+          local pad = si == 1 and lead or (w < inner and string.rep(" ", leadw) or "")
+          if pad ~= "" then
+            table.insert(chunks, 1, { pad, lhl })
+          end
+        end
+        pieces = styled
+      elseif md and marker_text ~= nil then
         pieces = wrap_hanging(marker_text, remainder, inner, leadw)
       else
         pieces = md and wrap(line, inner) or { line }
       end
       for pi, l in ipairs(pieces) do
-        local chunks = md and md_chunks(l, lhl, S) or { { l, lhl } }
+        local chunks
+        if styled then
+          chunks = l
+          l = table.concat(vim.tbl_map(function(ch)
+            return ch[1]
+          end, chunks))
+        else
+          chunks = md and md_chunks(l, lhl, S) or { { l, lhl } }
+        end
         -- builtin renderer only (md == true); markview owns styling in the other
         -- mode and can't be told about @ separately. Guard on "@" present before
         -- ever calling into style_mentions/M._scan — most lines have none.
@@ -2016,7 +2106,9 @@ end
 ---opts.standalone (only obelus.chatview passes it): the first turn's header has
 ---no range label (a chat view's record is anchored to no lines); opts.wrap_meta
 ---(likewise): thinking, tool, notice and error rows wrap instead of being cut.
----@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string, standalone?: boolean, wrap_meta?: boolean }
+---opts.link_titles (only obelus.chatview passes it): a line with a link wraps by
+---what shows, so a long link never breaks into its Markdown.
+---@param opts? table { markdown?: boolean, rules?: boolean, with_code?: boolean, hide_draft?: boolean, live?: boolean, spinner?: string, standalone?: boolean, wrap_meta?: boolean, link_titles?: boolean }
 function M.build(comment, width, opts)
   opts = opts or {}
   local store = require("obelus.store")
@@ -2094,7 +2186,7 @@ function M.build(comment, width, opts)
         meta_lines(rows, thinking_lines(meta, inner), inner, opts.wrap_meta)
       end
     end
-    body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, inner, turn_live, spinner)
+    body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, inner, turn_live, spinner, opts.link_titles)
     if meta and t == meta_turn then
       meta_lines(rows, meta_rows_of(meta, false), inner, opts.wrap_meta)
     end

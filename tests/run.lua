@@ -64,6 +64,7 @@ for _, spec in ipairs({
   "api",
   "chatview",
   "chatview_window",
+  "chatview_links",
   "markview",
   "render_markdown",
   "margin_layout",

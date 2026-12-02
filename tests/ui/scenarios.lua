@@ -998,6 +998,42 @@ scenario("api_chat_beside_review", function()
   C.settle()
 end)
 
+-- a reply with links (a long one, one in a numbered item, one in **bold**): each
+-- shows its title, wrapped by it; the addresses are behind keys.chat.open_link
+local LINKS_CHAT = {
+  id = "s1",
+  turns = {
+    { author = "you", text = "where do I start?", turn_id = "u1" },
+    {
+      author = "agent",
+      text = table.concat({
+        "Read [Search on the answer, not the array](https://example.invalid/blog/search-on-the-answer-not-the-array)"
+          .. " before the quiz.",
+        "",
+        "1. read: [Binary search, the long introduction to invariants](https://example.invalid/reading) today",
+        "- [first](https://example.invalid/a) and **[second](https://example.invalid/b)** for later",
+      }, "\n"),
+    },
+  },
+}
+
+scenario("api_chat_links", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = LINKS_CHAT })
+  open_chat("s1", right_split())
+  C.settle()
+end)
+
+-- the same in the session's plain look (:ObelusTransparent): no fill, the link
+-- colour and underline stay
+scenario("api_chat_links_plain", function()
+  local ctx = fresh()
+  memo_chats(ctx, { s1 = LINKS_CHAT })
+  vim.cmd("ObelusTransparent on")
+  open_chat("s1", right_split())
+  C.settle()
+end)
+
 -- ── setup / keymap registration path ──────────────────────────────────────────
 scenario("registration", function()
   fresh()

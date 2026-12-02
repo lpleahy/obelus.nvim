@@ -211,6 +211,9 @@ local function footer(v)
   if look then
     segs[#segs + 1] = config.pretty_key(look) .. " look"
   end
+  if next(v.links or {}) then -- only while the conversation shows a link
+    segs[#segs + 1] = config.chat_hint("open_link", "gx", "link")
+  end
   for _, k in ipairs(v.opts.keys or {}) do
     if type(k.desc) == "string" and k.desc ~= "" then
       segs[#segs + 1] = config.pretty_key(k[1]) .. " " .. k.desc
@@ -278,6 +281,7 @@ local PARTS = {
   height = "the reply box's height as you type",
   scroll = "following the bottom after a scroll",
   resize = "fitting the chat and its reply box after a resize",
+  links = "a link's address in what you copy from the conversation",
 }
 local off = {}
 local function switch_off(part, why)
@@ -804,6 +808,78 @@ function M._look_key(buf)
   end
 end
 
+-- The link of the history's cursor: the one under it, else the first on its row.
+local function link_here(v)
+  local row, col = unpack(vim.api.nvim_win_get_cursor(v.win))
+  local on_row = (v.links or {})[row] or {}
+  for _, l in ipairs(on_row) do
+    if col >= l[1] and col < l[2] then
+      return l[3]
+    end
+  end
+  return on_row[1] and on_row[1][3]
+end
+
+-- keys.chat.open_link: open the address of a link that shows its title, as
+-- Neovim's own gx opens the one under the cursor (|vim.ui.open()|)
+local function open_link(v)
+  if not live(v) then
+    return
+  end
+  local link = link_here(v)
+  if not link then
+    vim.notify("obelus: no link on this row", vim.log.levels.INFO)
+    return
+  end
+  vim.notify("obelus: opening " .. link.url, vim.log.levels.INFO)
+  local _, err = vim.ui.open(link.url)
+  if err then
+    vim.notify("obelus: " .. err, vim.log.levels.ERROR)
+  end
+end
+
+-- A yank in the history gives a link back as Markdown, "[title](address)",
+-- where it shows only its title. A title wrapped over rows stays one link. A
+-- block-wise yank is left as it is.
+local function copy_links(v)
+  local ev = vim.v.event
+  if ev.operator ~= "y" or not ev.regtype or ev.regtype:sub(1, 1) == "\22" or not next(v.links or {}) then
+    return
+  end
+  local first = vim.api.nvim_buf_get_mark(v.buf, "[")
+  local lines = vim.deepcopy(ev.regcontents)
+  local frags = {} -- in order: { line k, from, to, link }
+  for k, text in ipairs(lines) do
+    local off = (k == 1 and ev.regtype == "v") and first[2] or 0
+    for _, l in ipairs(v.links[first[1] + k - 1] or {}) do
+      local a, b = math.max(l[1] - off, 0), math.min(l[2] - off, #text)
+      if a < b then
+        frags[#frags + 1] = { k, a, b, l[3] }
+      end
+    end
+  end
+  if #frags == 0 then
+    return
+  end
+  local adds = {} -- line k -> { { col, text } }, put in from the right
+  for i, f in ipairs(frags) do
+    adds[f[1]] = adds[f[1]] or {}
+    if not (frags[i - 1] and frags[i - 1][4] == f[4]) then
+      table.insert(adds[f[1]], { f[2], "[" })
+    end
+    if not (frags[i + 1] and frags[i + 1][4] == f[4]) then
+      table.insert(adds[f[1]], { f[3], "](" .. f[4].url .. ")" })
+    end
+  end
+  for k, list in pairs(adds) do
+    for i = #list, 1, -1 do
+      local col, text = list[i][1], list[i][2]
+      lines[k] = lines[k]:sub(1, col) .. text .. lines[k]:sub(col + 1)
+    end
+  end
+  vim.fn.setreg(ev.regname == "" and '"' or ev.regname, lines, ev.regtype)
+end
+
 local function map_keys(v, buf, box)
   local config = require("obelus.config")
   local o = { buffer = buf, nowait = true, silent = true }
@@ -857,6 +933,9 @@ local function map_keys(v, buf, box)
       if live(v) then
         vim.wo[v.win].wrap = not vim.wo[v.win].wrap
       end
+    end)
+    bind("n", "open_link", "gx", function()
+      open_link(v)
     end)
   end
   bind("n", "maximize", "Z", function()
@@ -1335,6 +1414,7 @@ function paint(v)
     spinner = require("obelus.progress").frame(),
     standalone = true,
     wrap_meta = true, -- a long error or notice wraps, never cut at the width
+    link_titles = true, -- a link shows its title; its address is behind open_link
   })
   local agent = v.opts.agent_name or M.LOOK.agent_name
   for _, row in ipairs(agent and rows or {}) do
@@ -1344,8 +1424,10 @@ function paint(v)
       end
     end
   end
+  v.links = {} -- history row -> { { from, to, link } }: the titles' byte columns
   for _, e in ipairs(panel._rows_to_chat(rows, { external = false, renderer = M.LOOK.formatter })) do
     push(e.text, e.deco)
+    v.links[#lines] = e.links
   end
   local br = box_rows(v)
   for k = 1, br do
@@ -1723,6 +1805,13 @@ function M.open(id, opts)
       callback = function()
         finish(v, "window", false)
       end,
+    })
+    vim.api.nvim_create_autocmd("TextYankPost", {
+      group = v.group,
+      buffer = buf,
+      callback = guard("links", function()
+        copy_links(v)
+      end),
     })
     -- entered by a typed key from the window beside the view (a wincmd
     -- direction, whatever key runs it): on to the box once that key's command

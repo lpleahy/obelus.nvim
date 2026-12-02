@@ -900,10 +900,14 @@ function M._rows_to_chat(rows, opts)
     if row.kind == "rule" then
       pending_rule = { char = row.char, reply = row.agent }
     else -- a content row: real text from its chunks (no bar/pad chunk to skip)
-      local text, segs = "", {}
+      local text, segs, links = "", {}, nil
       for _, ch in ipairs(row.chunks) do
         local s = #text
         text = text .. (ch[1] or "")
+        if ch.link then -- a link's title: { from, to (byte columns), link }
+          links = links or {}
+          links[#links + 1] = { s, #text, ch.link }
+        end
         -- Both modes draw the SAME chrome — tinted bubble bg, bright bar, you/agent
         -- header + range meta — so the sidebar/popup look like the inline band.
         -- external mode only drops the BODY/code/tag segs so the plugin colours the
@@ -922,6 +926,7 @@ function M._rows_to_chat(rows, opts)
       text = text:gsub("%s+$", "")
       out[#out + 1] = {
         text = text,
+        links = links,
         deco = {
           bg = row.agent and "ObelusReplyBg" or "ObelusThreadBg", -- per-turn tinted bubble (both modes)
           bar = row.bar_hl, -- bright bar with the bubble bg (both modes)
