@@ -1,6 +1,6 @@
 -- Links in a chat view (obelus.chatview): a Markdown link shows its title, the
--- address is behind keys.chat.open_link (gx), and copying gives the address
--- back. Invented data; vim.ui.open is replaced, so nothing opens. No CLI, no
+-- address is in a url mark that Neovim's own gx opens (the view maps no gx),
+-- and copying gives the address back. Invented data; vim.ui.open is replaced, so nothing opens. No CLI, no
 -- network.
 T.describe("chatview links")
 
@@ -190,90 +190,80 @@ T.it("the plain look of the session (:ObelusTransparent): titles keep the link c
   end)
 end)
 
-T.it("keys.chat.open_link: gx by default on the conversation only; a string rebinds it, false drops it", function()
-  local function maps(buf)
-    local out = {}
-    for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
-      out[m.lhs] = true
+T.it("no gx map on the conversation or the box; each title has a url mark with its address", function()
+  with_view(60, function(h)
+    for _, buf in ipairs({ h.bufs().history, h.bufs().input }) do
+      for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+        T.ok(m.lhs ~= "gx", "gx is mapped in buffer " .. buf)
+      end
     end
-    return out
-  end
-  with_view(60, function(h)
-    T.ok(maps(h.bufs().history).gx, "gx is not mapped on the conversation")
-    T.ok(not maps(h.bufs().input).gx, "gx is mapped on the reply box")
+    local ns = vim.api.nvim_get_namespaces().obelus_chat_link_urls
+    local got = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(h.bufs().history, ns, 0, -1, { details = true })) do
+      local text = vim.api.nvim_buf_get_text(h.bufs().history, m[2], m[3], m[2], m[4].end_col, {})[1]
+      got[#got + 1] = text .. " -> " .. m[4].url
+    end
+    T.contains(table.concat(got, "\n"), "first -> " .. URL3)
+    T.contains(table.concat(got, "\n"), "second -> " .. URL4)
+    T.ok(table.concat(got, "\n"):find("Binary[^\n]* %-> " .. vim.pesc(URL2)), "no mark on a wrapped title")
+    for _, g in ipairs(got) do
+      T.ok(not g:find("[", 1, true) and not g:find("](", 1, true), "a mark over Markdown: " .. g)
+    end
   end)
-  with_view(60, function(h)
-    T.ok(maps(h.bufs().history)[" o"] and not maps(h.bufs().history).gx, "open_link not rebound")
-  end, { keys = { chat = { open_link = "<Space>o" } } })
-  with_view(60, function(h)
-    T.ok(not maps(h.bufs().history).gx, "open_link = false still maps gx")
-  end, { keys = { chat = { open_link = false } } })
 end)
 
-T.it("the hint footer lists gx link while the conversation shows a link (<prefix>? or :ObelusHints)", function()
-  local function footer(h)
-    for _, w in ipairs(vim.api.nvim_list_wins()) do
-      if vim.api.nvim_win_get_buf(w) == h.bufs().input then
-        local f = vim.api.nvim_win_get_config(w).footer
-        return type(f) == "table" and table.concat(vim.tbl_map(function(s)
-          return s[1]
-        end, f)) or tostring(f or "")
+T.it(
+  "the hint footer lists gx link (Neovim's gx) while the conversation shows a link (<prefix>? or :ObelusHints)",
+  function()
+    local function footer(h)
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_get_buf(w) == h.bufs().input then
+          local f = vim.api.nvim_win_get_config(w).footer
+          return type(f) == "table" and table.concat(vim.tbl_map(function(s)
+            return s[1]
+          end, f)) or tostring(f or "")
+        end
+      end
+      return ""
+    end
+    local function hints(fn)
+      return function(h)
+        vim.cmd("ObelusHints")
+        require("obelus.chatview").refresh()
+        local ok, err = pcall(fn, h)
+        vim.cmd("ObelusHints")
+        if not ok then
+          error(err, 0)
+        end
       end
     end
-    return ""
-  end
-  local function hints(fn)
-    return function(h)
-      vim.cmd("ObelusHints")
-      require("obelus.chatview").refresh()
-      local ok, err = pcall(fn, h)
-      vim.cmd("ObelusHints")
-      if not ok then
-        error(err, 0)
-      end
-    end
-  end
-  with_view(
-    60,
-    hints(function(h)
-      T.contains(footer(h), "gx link")
-      T.contains(footer(h), "gl look") -- A1's entry stays, before it
-      T.ok(footer(h):find("gl look", 1, true) < footer(h):find("gx link", 1, true), "not after the look key")
+    with_view(
+      60,
+      hints(function(h)
+        T.contains(footer(h), "gx link (Neovim's gx)")
+        T.contains(footer(h), "gl look") -- A1's entry stays, before it
+        T.ok(footer(h):find("gl look", 1, true) < footer(h):find("gx link", 1, true), "not after the look key")
+      end)
+    )
+    with_view(
+      60,
+      hints(function(h)
+        T.contains(footer(h), "bottom")
+        T.ok(not footer(h):find("link", 1, true), "listed with no link: " .. footer(h))
+      end),
+      nil,
+      "No link here, only **text**."
+    )
+    with_view(60, function(h)
+      T.ok(not footer(h):find("link", 1, true), "listed with hints off")
     end)
-  )
-  with_view(
-    60,
-    hints(function(h)
-      T.contains(footer(h), "bottom")
-      T.ok(not footer(h):find("link", 1, true), "listed with no link: " .. footer(h))
-    end),
-    nil,
-    "No link here, only **text**."
-  )
-  with_view(
-    60,
-    hints(function(h)
-      T.contains(footer(h), "<Space>o link")
-    end),
-    { keys = { chat = { open_link = "<Space>o" } } }
-  )
-  with_view(
-    60,
-    hints(function(h)
-      T.contains(footer(h), "bottom")
-      T.ok(not footer(h):find("link", 1, true), "listed when dropped: " .. footer(h))
-    end),
-    { keys = { chat = { open_link = false } } }
-  )
-  with_view(60, function(h)
-    T.ok(not footer(h):find("link", 1, true), "listed with hints off")
-  end)
-end)
+  end
+)
 
 -- 2. keys, in a child Neovim with a UI attached -----------------------------------
 
 local PREAMBLE = [==[
-  local root, reply, backend = ...
+  local root, reply, backend, pre = ...
   vim.o.swapfile = false
   require("obelus").setup({ root = root, persist = { backend = "data", auto = false } })
   opened = {}
@@ -282,10 +272,13 @@ local PREAMBLE = [==[
     return nil, nil
   end
   load(backend)(reply)
+  if pre then -- the user's own setup before the chat opens (a global map, ...)
+    load(pre)()
+  end
   vim.cmd("rightbelow vsplit")
   win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_width(win, 40)
-  h = require("obelus.api").open_chat({ backend = "talk", id = "s1", win = win, focus = "history" })
+  h = require("obelus.api").open_chat({ backend = "talk", id = "s1", win = win, focus = "history", look = chat_look })
   function find(text) -- the history row and byte column of `text`
     for i, l in ipairs(vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false)) do
       local c = l:find(text, 1, true)
@@ -300,7 +293,7 @@ local PREAMBLE = [==[
   end
 ]==]
 
-local function with_child(fn)
+local function with_child(fn, reply, pre)
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   local child = dofile(repo .. "/tests/ui/rpc.lua").spawn({
@@ -314,13 +307,28 @@ local function with_child(fn)
       repo .. "/tests/xdg_guard.lua",
       repo
     )
-    child:lua(PREAMBLE, dir, REPLY, BACKEND)
+    child:lua(PREAMBLE, dir, reply or REPLY, BACKEND, pre)
     local c = {}
     function c.lua(...)
       return child:lua(...)
     end
     function c.keys(k)
       child:request("nvim_input", { k })
+      c.settle()
+    end
+    function c.input(k) -- keys, without waiting for them
+      child:request("nvim_input", { k })
+    end
+    -- Neovim's "Press ENTER" after a long error: seen (nvim_get_mode answers
+    -- there, other calls wait), then answered with <CR>
+    function c.press_enter()
+      local seen = vim.wait(3000, function()
+        return child:request("nvim_get_mode", {}).mode == "r"
+      end, 20)
+      T.ok(seen, "no Press ENTER prompt")
+      child:request("nvim_input", { "<CR>" })
+    end
+    function c.settle()
       child:lua("settled = false vim.schedule(function() vim.schedule(function() settled = true end) end)")
       T.ok(
         vim.wait(5000, function()
@@ -338,7 +346,7 @@ local function with_child(fn)
   end
 end
 
-T.it("gx on a title opens its address; on the row elsewhere, the row's first link; no link: a message", function()
+T.it("Neovim's gx on a title opens its address, on each row of a wrapped one; elsewhere Neovim's gx as ever", function()
   with_child(function(c)
     c.lua("at('answer,')")
     c.keys("gx")
@@ -350,14 +358,14 @@ T.it("gx on a title opens its address; on the row elsewhere, the row's first lin
     c.lua("at('second')")
     c.keys("gx")
     T.eq(c.lua("return opened")[3], URL4)
-    c.lua("at('for later')")
+    c.lua("at('first')")
     c.keys("gx")
-    T.eq(c.lua("return opened")[4], URL3, "not the row's first link")
+    T.eq(c.lua("return opened")[4], URL3)
+    -- no link on the row: Neovim's own gx, on the file name under the cursor
     c.lua("at('where do I start?')")
+    local cfile = c.lua("return vim.fn.expand('<cfile>')")
     c.keys("gx")
-    T.eq(#c.lua("return opened"), 4)
-    T.contains(c.lua("return vim.fn.execute('messages')"), "obelus: no link on this row")
-    T.contains(c.lua("return vim.fn.execute('messages')"), "obelus: opening " .. URL4)
+    T.eq(c.lua("return opened"), { URL1, URL1, URL4, URL3, cfile })
   end)
 end)
 
@@ -389,9 +397,267 @@ T.it("yy, V over a wrapped title, yiw and a yank to a named register give the ad
   end)
 end)
 
+-- the user's gx: the view maps none, so the user's own is theirs ---------------------
+
+-- In the child: has the conversation's buffer a gx map? Its url marks.
+local NO_GX = [==[
+  function buf_gx()
+    return vim.api.nvim_buf_call(h.bufs().history, function()
+      return vim.fn.maparg("gx", "n", false, true).buffer == 1
+    end)
+  end
+]==]
+
+local BARE = "https://example.invalid/bare/address"
+local URL5 = "https://example.invalid/with space"
+local URL6 = "https://example.invalid/quoted"
+local URL7 = "https://example.invalid/wiki/Set_(mathematics)"
+local REPLY2 = table.concat({
+  "Plain words only.",
+  "",
+  BARE,
+  "",
+  "[angle](<" .. URL5 .. ">) one",
+  "",
+  "[quoted](" .. URL6 .. ' "A title") two',
+  "",
+  "[wiki](" .. URL7 .. ") three",
+  "",
+  "[esc](https://example.invalid/a\\)b) four",
+  "",
+  "[single](https://example.invalid/s 'Single') five",
+  "",
+  "[paren](https://example.invalid/p (Paren)) six",
+  "",
+  "[a\\]b](https://example.invalid/label) seven",
+  "",
+  '[open](https://example.invalid/x "no end) eight',
+  "",
+  "[half](https://example.invalid/u_(v) nine",
+}, "\n")
+
+T.it("no gx map in the conversation; Neovim's gx opens a bare address there", function()
+  with_child(function(c)
+    c.lua(NO_GX)
+    T.eq(c.lua("return buf_gx()"), false, "the conversation maps gx")
+    c.lua("at('" .. BARE .. "', 8)")
+    c.keys("gx")
+    T.eq(c.lua("return opened"), { BARE })
+  end, REPLY2)
+end)
+
+-- Each user map of gx (as a pre-setup in the child) and what it leaves: it
+-- runs on a title and on a row with no link, with the count and register as
+-- typed, and the view opens nothing itself.
+local USER_GX = {
+  {
+    "a global Lua map made before the chat opened",
+    [[vim.keymap.set("n", "gx", function() hits[#hits + 1] = vim.v.count .. vim.v.register end)]],
+  },
+  {
+    "a global string map",
+    [[vim.cmd([=[nnoremap gx <Cmd>lua hits[#hits + 1] = vim.v.count .. vim.v.register<CR>]=])]],
+  },
+  {
+    "a global expr map",
+    [[vim.keymap.set("n", "gx", function() hits[#hits + 1] = vim.v.count .. vim.v.register return "<Cmd>let g:expr_done = 1<CR>" end, { expr = true })]],
+  },
+  {
+    "a buffer-local Lua map made at BufNew",
+    [[vim.api.nvim_create_autocmd("BufNew", { callback = function(ev)
+      vim.keymap.set("n", "gx", function() hits[#hits + 1] = vim.v.count .. vim.v.register end, { buffer = ev.buf })
+    end })]],
+  },
+  {
+    "a buffer-local string map made at BufNew",
+    [[vim.api.nvim_create_autocmd("BufNew", { callback = function(ev)
+      vim.api.nvim_buf_set_keymap(ev.buf, "n", "gx", "<Cmd>lua hits[#hits + 1] = vim.v.count .. vim.v.register<CR>", {})
+    end })]],
+  },
+}
+
+for _, case in ipairs(USER_GX) do
+  T.it("the user's gx is theirs in the conversation: " .. case[1], function()
+    with_child(function(c)
+      c.lua("at('answer,')")
+      c.keys("2gx")
+      c.lua("at('where do I start?')")
+      c.keys('"c3gx')
+      T.eq(c.lua("return hits"), { '2"', "3c" }, "the user's gx did not run as typed")
+      T.eq(c.lua("return #opened"), 0, "the view opened a link itself")
+    end, nil, "hits = {} " .. case[2])
+  end)
+end
+
+T.it("the user's gx that leaves a command line or an operator waiting keeps it waiting", function()
+  -- a command line: ":Browse " waits for its argument, on a title too
+  with_child(
+    function(c)
+      c.lua("at('answer,')")
+      c.keys("gx")
+      T.eq(c.lua("return vim.api.nvim_get_mode().mode"), "c", "the command line was given up")
+      T.eq(c.lua("return vim.fn.getcmdline()"), "Browse ")
+      c.keys("a b<CR>")
+      T.eq(c.lua("return vim.g.browsed"), "a b")
+      T.eq(c.lua("return #opened"), 0)
+    end,
+    nil,
+    [[
+      vim.cmd("command! -nargs=* Browse let g:browsed = <q-args>")
+      vim.cmd("nnoremap gx :Browse ")
+    ]]
+  )
+  -- an operator: gx as y, waiting for its motion
+  with_child(function(c)
+    c.lua("at('where do I start?')")
+    c.keys("gx")
+    T.eq(c.lua("return vim.api.nvim_get_mode().mode"), "no", "the operator was given up")
+    c.keys("iw")
+    T.eq(c.lua("return vim.fn.getreg('\"')"), "where")
+  end, nil, [[ vim.cmd("nnoremap gx y") ]])
+end)
+
+T.it("gx on a title opens its exact address in the plain and the bubbles look", function()
+  for _, look in ipairs({ "plain", "bubbles" }) do
+    with_child(function(c)
+      c.lua("at('" .. "wiki" .. "', 2)")
+      c.keys("gx")
+      c.lua("at('esc')")
+      c.keys("gx")
+      T.eq(c.lua("return opened"), { URL7, "https://example.invalid/a)b" }, look)
+    end, REPLY2, "chat_look = '" .. look .. "'")
+  end
+end)
+
+-- appends and other registers -----------------------------------------------------
+
+-- In the child: every register but the unnamed one, as getreginfo() has it.
+local REGS = [==[
+  function regs()
+    local all = {}
+    for _, r in ipairs(vim.split('0123456789abcdefghijklmnopqrstuvwxyz-', "")) do
+      local i = vim.fn.getreginfo(r)
+      all[r] = { i.regcontents or {}, i.regtype or "" }
+    end
+    return all
+  end
+]==]
+
+T.it('"Ayy appends the row with its links once; the old text stays as it was; other registers too', function()
+  with_child(function(c)
+    c.lua(REGS)
+    c.lua("at('first')")
+    c.keys('"byy') -- this row, with its links: what the append must add
+    local row = c.lua("return vim.fn.getreg('b', 1, true)")
+    T.eq(#row, 1)
+    T.contains(row[1], "[first](" .. URL3 .. ")")
+    -- charwise old text, a linewise append: two rows, linewise
+    c.lua("vim.fn.setreg('a', 'SENTINEL', 'v') vim.fn.setreg('c', 'OTHER', 'V') before = regs()")
+    c.keys('"Ayy')
+    T.eq(c.lua("return vim.fn.getreg('a', 1, true)"), { "SENTINEL", row[1] })
+    T.eq(c.lua("return vim.fn.getregtype('a')"), "V")
+    T.eq(c.lua("return vim.fn.getreg('\"', 1, true)"), { "SENTINEL", row[1] }, "the unnamed register")
+    T.eq(
+      c.lua([[
+      local now, diff = regs(), {}
+      for r, x in pairs(before) do
+        if r ~= "a" and not vim.deep_equal(x, now[r]) then diff[#diff + 1] = r end
+      end
+      return diff
+    ]]),
+      {},
+      "other registers changed"
+    )
+    -- again: one more row, not four
+    c.keys('"Ayy')
+    T.eq(c.lua("return vim.fn.getreg('a', 1, true)"), { "SENTINEL", row[1], row[1] })
+    -- charwise onto charwise: Neovim joins them on one row
+    c.lua("vim.fn.setreg('a', 'SENTINEL', 'v')")
+    c.lua("at('Binary')")
+    c.keys('"Ayiw')
+    T.eq(c.lua("return vim.fn.getreg('a', 1, true)"), { "SENTINEL[Binary](" .. URL2 .. ")" })
+    T.eq(c.lua("return vim.fn.getregtype('a')"), "v")
+    -- a charwise append of text beside a link: the register as Neovim left it
+    c.lua("vim.fn.setreg('a', 'SENTINEL', 'v')")
+    c.lua("at('Read')")
+    c.keys('"Ayiw')
+    T.eq(c.lua("return vim.fn.getreg('a', 1, true)"), { "SENTINELRead" })
+    -- linewise old text, a charwise append
+    c.lua("vim.fn.setreg('a', 'OLD', 'V')")
+    c.lua("at('Binary')")
+    c.keys('"Ayiw')
+    T.eq(c.lua("return vim.fn.getreg('a', 1, true)"), { "OLD", "[Binary](" .. URL2 .. ")" })
+    T.eq(c.lua("return vim.fn.getregtype('a')"), "V")
+  end)
+end)
+
+T.it("an address in <...>, a quoted title after it and parentheses in it: gx opens it, a yank gives it back", function()
+  with_child(function(c)
+    local text = c.lua("return table.concat(vim.api.nvim_buf_get_lines(h.bufs().history, 0, -1, false), '\\n')")
+    local links = text:gsub("%[open%].-eight", ""):gsub("%[half%].-nine", "")
+    T.ok(not links:find("](", 1, true) and not text:find("A title", 1, true), "Markdown shows:\n" .. text)
+    T.contains(text, "wiki three")
+    -- no link where the destination does not end: the text as it is, no address
+    local flat = text:gsub("%s+", " ") -- a long row wraps
+    T.contains(flat, '[open](https://example.invalid/x "no end) eight')
+    T.contains(flat, "[half](https://example.invalid/u_(v) nine")
+    T.eq(c.lua("return find('a]b seven') ~= nil"), true, "an escaped ] in the title")
+    for _, case in ipairs({
+      { "angle", URL5, "[angle](<" .. URL5 .. ">)" },
+      { "quoted", URL6, "[quoted](" .. URL6 .. ' "A title")' },
+      { "wiki", URL7, "[wiki](" .. URL7 .. ")" },
+      { "esc", "https://example.invalid/a)b", "[esc](https://example.invalid/a\\)b)" },
+      { "single", "https://example.invalid/s", "[single](https://example.invalid/s 'Single')" },
+      { "paren", "https://example.invalid/p", "[paren](https://example.invalid/p (Paren))" },
+      { "a]b", "https://example.invalid/label", "[a\\]b](https://example.invalid/label)" },
+    }) do
+      c.lua("at('" .. case[1] .. "')")
+      c.keys("gx")
+      T.eq(c.lua("return opened[#opened]"), case[2])
+      c.keys("yy")
+      T.contains(c.lua("return vim.fn.getreg('\"')"), case[3])
+    end
+    T.eq(#c.lua("return opened"), 7)
+  end, REPLY2)
+end)
+
 -- 3. with markview and render-markdown loaded -------------------------------------
 
 local has_mv, has_rm = pcall(require, "markview"), pcall(require, "render-markdown")
+
+T.it_when(
+  has_mv and has_rm,
+  "with markview and render-markdown set up, plain and bubbles: gx opens the exact address, no gx map",
+  function()
+    local rtp = {} -- the plugins' folders, as the caller has them on its runtimepath
+    for _, name in ipairs({ "markview", "render-markdown" }) do
+      local file = vim.api.nvim_get_runtime_file("lua/" .. name .. "/init.lua", false)[1]
+        or vim.api.nvim_get_runtime_file("lua/" .. name .. ".lua", false)[1]
+      rtp[#rtp + 1] = vim.fn.fnamemodify(file, ":p"):match("^(.*)/lua/")
+    end
+    for _, look in ipairs({ "plain", "bubbles" }) do
+      with_child(
+        function(c)
+          c.lua(NO_GX)
+          T.eq(c.lua("return package.loaded.markview ~= nil and package.loaded['render-markdown'] ~= nil"), true)
+          T.eq(c.lua("return buf_gx()"), false, "the conversation maps gx")
+          c.lua("at('wiki', 2)")
+          c.keys("gx")
+          c.lua("at('angle')")
+          c.keys("gx")
+          T.eq(c.lua("return opened"), { URL7, URL5 }, look)
+        end,
+        REPLY2,
+        "chat_look = '"
+          .. look
+          .. "' for _, p in ipairs("
+          .. vim.inspect(rtp)
+          .. ") do vim.opt.rtp:prepend(p) end "
+          .. "require('markview').setup({}) require('render-markdown').setup({})"
+      )
+    end
+  end
+)
 
 T.it_when(
   has_mv and has_rm,

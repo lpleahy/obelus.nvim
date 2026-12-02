@@ -777,6 +777,119 @@ local function wrap(text, width)
   return out
 end
 
+-- A Markdown inline link, read as CommonMark reads one: [title](destination
+-- "optional title"). The title may hold balanced brackets and backslash escapes
+-- (\]); the destination is <…> (spaces allowed) or a run with no spaces whose
+-- parentheses balance, with backslash escapes (\)); after it, optional space
+-- and a title in "…", '…' or (…). Anything else is no link, and its text shows
+-- as it is. Returns from, to, the title shown, the address (escapes removed)
+-- and the raw destination, or nil.
+local PUNCT = "[!-/:-@[-`{-~]" -- ASCII punctuation: what a backslash escapes
+
+local function unescape(text)
+  return (text:gsub("\\(" .. PUNCT .. ")", "%1"))
+end
+
+local function link_at(line, s)
+  local n, i, depth = #line, s + 1, 1
+  while i <= n do -- the title, to its "]"
+    local ch = line:sub(i, i)
+    if ch == "\\" then
+      i = i + 1
+    elseif ch == "[" then
+      depth = depth + 1
+    elseif ch == "]" then
+      depth = depth - 1
+      if depth == 0 then
+        break
+      end
+    end
+    i = i + 1
+  end
+  if i > n or i == s + 1 or line:sub(i + 1, i + 1) ~= "(" then
+    return nil
+  end
+  local title = line:sub(s + 1, i - 1)
+  local open = i + 1
+  i = open + 1
+  i = line:find("[^ \t]", i) or n + 1
+  local url
+  if line:sub(i, i) == "<" then
+    local j = i + 1
+    while j <= n and line:sub(j, j) ~= ">" do
+      local ch = line:sub(j, j)
+      if ch == "<" then
+        return nil
+      end
+      j = j + (ch == "\\" and 2 or 1)
+    end
+    if j > n then
+      return nil
+    end
+    url, i = line:sub(i + 1, j - 1), j + 1
+  else
+    local j, par = i, 0
+    while j <= n do
+      local ch = line:sub(j, j)
+      if ch == "\\" and line:sub(j + 1, j + 1):match(PUNCT) then
+        j = j + 1
+      elseif ch:match("[%s%c]") then
+        break
+      elseif ch == "(" then
+        par = par + 1
+      elseif ch == ")" then
+        if par == 0 then
+          break
+        end
+        par = par - 1
+      end
+      j = j + 1
+    end
+    if par ~= 0 then
+      return nil
+    end
+    url, i = line:sub(i, j - 1), j
+  end
+  local k = line:find("[^ \t]", i) or n + 1
+  local q = line:sub(k, k)
+  if k > i and (q == '"' or q == "'" or q == "(") then -- a title after the address
+    local close = q == "(" and ")" or q
+    local j = k + 1
+    while j <= n and line:sub(j, j) ~= close do
+      if q == "(" and line:sub(j, j) == "(" then
+        return nil
+      end
+      j = j + (line:sub(j, j) == "\\" and 2 or 1)
+    end
+    if j > n then
+      return nil
+    end
+    k = line:find("[^ \t]", j + 1) or n + 1
+  end
+  if line:sub(k, k) ~= ")" then
+    return nil
+  end
+  url = unescape(url)
+  if url == "" then
+    return nil
+  end
+  return s, k, unescape(title), url, line:sub(open + 1, k - 1)
+end
+
+-- The first link in line at or after pos (see link_at).
+local function find_link(line, pos)
+  local s = line:find("[", pos, true)
+  while s do
+    if line:sub(s - 1, s - 1) ~= "\\" or line:sub(s - 2, s - 2) == "\\" then
+      local a, b, title, url, dest = link_at(line, s)
+      if a then
+        return a, b, title, url, dest
+      end
+    end
+    s = line:find("[", s + 1, true)
+  end
+end
+
 -- light inline markdown: `code`, **bold**, *italic*, ~~strike~~, and [text](url)
 -- links — markers stripped, styled spans returned as { text, hl } chunks. One
 -- earliest-match scan per position: every span pattern is probed (in a fixed
@@ -788,7 +901,10 @@ end
 -- delimiter — this is what keeps a spaced-out "2 * 3 = 6" from ever opening a span.
 -- Links render as TEXT ONLY, styled with S.link — the URL is dropped from the
 -- RENDERED copy (same as markview's conceal); the stored turn text keeps it. A
--- link's chunk carries it as `link = { url = … }` (a chat view's `gx` and copy).
+-- link's chunk carries it as `link = { url, dest }` (a chat view's `gx` and copy):
+-- `dest` is what stood between the parentheses, `url` the address in it (see
+-- link_at). The parentheses may nest once balanced, as in an address that ends
+-- in "(disambiguation)".
 -- S = { code, bold, italic, strike, link } highlight group names; `base` is the
 -- surrounding text's hl (unstyled runs, and any style's fallback if unset in S).
 local function md_chunks(line, base, S)
@@ -814,8 +930,10 @@ local function md_chunks(line, base, S)
     consider(is, ie, S.italic or base, is and line:sub(is + 1, ie - 1), nil, true)
     local ss, se = line:find("~~[^~]+~~", pos) -- ~~strike~~
     consider(ss, se, S.strike or base, ss and line:sub(ss + 2, se - 2), nil, true)
-    local lks, lke, ltext, lurl = line:find("%[([^%]]+)%]%(([^%)]+)%)", pos) -- [text](url)
-    consider(lks, lke, S.link or base, ltext, lurl)
+    local lks, lke, ltext, lurl, ldest = find_link(line, pos) -- [text](url)
+    if lks then
+      consider(lks, lke, S.link or base, ltext, { url = lurl, dest = ldest })
+    end
 
     if not best then
       out[#out + 1] = { line:sub(pos), base }
@@ -824,11 +942,11 @@ local function md_chunks(line, base, S)
     if best.s > pos then
       out[#out + 1] = { line:sub(pos, best.s - 1), base }
     end
-    if best.span and #best.text < #line and best.text:find("%[[^%]]+%]%([^%)]+%)") then
+    if best.span and #best.text < #line and find_link(best.text, 1) then
       -- **[a title](url)**: a link inside a bold, italic or strike span
       vim.list_extend(out, md_chunks(best.text, best.hl, { link = S.link }))
     else
-      out[#out + 1] = { best.text, best.hl, link = best.url and { url = best.url } or nil }
+      out[#out + 1] = { best.text, best.hl, link = best.url }
     end
     pos = best.e + 1
   end
@@ -837,9 +955,6 @@ local function md_chunks(line, base, S)
   end
   return out
 end
-
--- A Markdown link, as md_chunks reads one.
-local LINK = "%[[^%]]+%]%([^%)]+%)"
 
 -- wrap(), for a line already styled by md_chunks: the widths are those of the
 -- text shown, so a link wraps by its TITLE and never shows its Markdown (wrap()
@@ -2038,7 +2153,7 @@ local function body_rows(rows, t, agent, bar, bg, code, body_hl, meta_hl, md, in
       -- can wrap/parse it itself; in-house mode hard-wraps to the band width,
       -- with a hanging indent for list continuations (marker_text ~= nil)
       local pieces, styled
-      if md and links and raw:find(LINK) then
+      if md and links and find_link(raw, 1) then
         -- a chat view (opts.link_titles): style first, then wrap what shows
         local lead, rest, w = "", line, inner
         if marker_text ~= nil then
