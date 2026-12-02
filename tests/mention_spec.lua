@@ -32,6 +32,44 @@ local function open_input(ctx)
   return g.input_win, vim.api.nvim_win_get_buf(g.input_win)
 end
 
+-- A fake clipboard provider for "+" and "*": each register is its own entry in
+-- a table, so a spec never depends on the machine's clipboard (none on a CI
+-- runner; the real system clipboard on a Mac, which a spec must not overwrite).
+-- Returns the table (reads[reg] counts provider pastes) and a restore function
+-- that puts back the previous g:clipboard. Neovim reads g:clipboard when its
+-- provider loads, so both install and restore reload it, the way :h clipboard
+-- documents (unlet g:loaded_clipboard_provider, runtime the provider again).
+local function fake_clipboard()
+  local saved = vim.g.clipboard
+  local fake = { regs = { ["+"] = { { "" }, "v" }, ["*"] = { { "" }, "v" } }, reads = { ["+"] = 0, ["*"] = 0 } }
+  local function copy(reg)
+    return function(lines, regtype)
+      fake.regs[reg] = { vim.deepcopy(lines), regtype }
+    end
+  end
+  local function paste(reg)
+    return function()
+      fake.reads[reg] = fake.reads[reg] + 1
+      return { vim.deepcopy(fake.regs[reg][1]), fake.regs[reg][2] }
+    end
+  end
+  local function reload()
+    vim.g.loaded_clipboard_provider = nil
+    vim.cmd("runtime autoload/provider/clipboard.vim")
+  end
+  vim.g.clipboard = {
+    name = "obelus-spec",
+    copy = { ["+"] = copy("+"), ["*"] = copy("*") },
+    paste = { ["+"] = paste("+"), ["*"] = paste("*") },
+    cache_enabled = 0,
+  }
+  reload()
+  return fake, function()
+    vim.g.clipboard = saved
+    reload()
+  end
+end
+
 -- The buffer-local Lua-function callback mention.attach bound to "@" in insert
 -- mode, or nil if none is bound.
 local function at_callback(buf)
@@ -380,11 +418,14 @@ T.it("paste_image: a failed grab notifies and inserts nothing", function()
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   vim.api.nvim_win_set_cursor(win, { 1, 0 })
   vim.cmd("startinsert")
+  local clip, restore_clip = fake_clipboard()
   vim.fn.setreg("+", "") -- empty clipboard: the smart fallback has no text either
   local cb = keymap_cb(buf, "i", "<C-V>")
   cb()
+  restore_clip()
 
   vim.notify = real_notify
+  T.ok(clip.reads["+"] > 0, "the fallback read the + register from the clipboard provider")
   T.ok(notified, "a notification fired")
   T.contains(notified.msg, "clipboard is empty")
   T.eq(notified.level, vim.log.levels.INFO)
@@ -489,14 +530,22 @@ T.it("smart_paste: no image on the clipboard falls back to pasting the + registe
   mention._grab_clipboard_image = function()
     return false -- no image
   end
+  -- a fake provider, so the spec does not depend on the machine's clipboard;
+  -- "*" holds other text, so reading the wrong register shows
+  local clip, restore_clip = fake_clipboard()
   vim.fn.setreg("+", "plain clipboard text")
+  vim.fn.setreg("*", "the primary selection, not the clipboard")
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   vim.api.nvim_set_current_win(win)
   vim.cmd("stopinsert")
   vim.api.nvim_win_set_cursor(win, { 1, 0 })
   mention.smart_paste()
-  T.contains(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1], "plain clipboard text", "text pasted like normal")
+  restore_clip()
   mention._grab_clipboard_image = real_grab
+  T.eq(clip.regs["+"][1], { "plain clipboard text" }, "the + text went to the fake provider")
+  local line = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]
+  T.contains(line, "plain clipboard text", "text pasted like normal")
+  T.ok(not line:find("primary selection", 1, true), "the + register, not *: " .. line)
 end)
 
 T.it("short image mentions expand to their .ai/img paths in the OUTGOING prompt", function()
