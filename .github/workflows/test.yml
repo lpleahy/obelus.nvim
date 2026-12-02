@@ -56,8 +56,15 @@ jobs:
           command -v ps
           # tests/ui/run.sh runs Neovim with LC_ALL=en_US.UTF-8.
           if ! locale -a | grep -qix 'en_US.utf8'; then sudo locale-gen en_US.UTF-8; fi
+          # what tests/private.sh will see (it refuses an XDG_* home without OBELUS_TEST_ROOT)
+          env | grep -E '^(HOME|TMPDIR|LANG|LC_[A-Z]+|XDG_[A-Z_]+|OBELUS_[A-Z_]+)=' | sort || true
       - name: make test
-        run: make test
+        run: |
+          # The runner sets XDG_CONFIG_HOME. tests/private.sh refuses an XDG_* home
+          # without OBELUS_TEST_ROOT ("unset it"); unset, make creates a fresh
+          # private root and removes it afterwards.
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+          make test
 
   renderers:
     name: renderers
@@ -91,6 +98,8 @@ jobs:
         run: |
           nvim --version | head -n 1 | grep -Fx "NVIM $NVIM_VERSION"
           p="$RUNNER_TEMP/plugins"
+          # as in the test job: let tests/private.sh create the private root
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
           OBELUS_TEST_RTP="$p/markview.nvim:$p/render-markdown.nvim" make specs 2>&1 | tee "$RUNNER_TEMP/specs.log"
           grep -E '^obelus tests: [0-9]+ passed, 0 failed, 0 skipped$' "$RUNNER_TEMP/specs.log"
 
